@@ -4,6 +4,8 @@ Run extra Windows profiles on your own PC, side by side, through local RDP. No m
 
 > The app is in English, and switches to Portuguese by itself if your Windows is in Portuguese. You can change it in **Settings**.
 
+![A Bee Swarm Simulator macro farming live in the Monitoring tab](prints/monitoring.png)
+
 ## Why this exists
 
 Honestly? I was bored.
@@ -24,6 +26,14 @@ That's the whole story. There's no big plan behind it. It was made for Bee Swarm
 - **Light mode:** turns off useless Windows stuff, only inside that profile
 - **Fully deletes a profile**, account and files included
 - **Blocks other PCs**, so only your computer can open the profiles
+
+**Profiles:** what each one is using, right on its card
+
+![Profile list with CPU, GPU, RAM, disk and uptime](prints/profiles.png)
+
+**Startup programs:** pick your macro once and it opens by itself
+
+![Choosing a macro to open by itself](prints/startup-programs.png)
 
 ## How to use
 
