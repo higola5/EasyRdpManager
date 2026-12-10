@@ -1,0 +1,11 @@
+# gerados pelo build (o .exe pronto vai em Releases)
+build/
+dist/
+EasyRdpManager-*/
+
+# copia do codigo antigo
+backup-*/
+
+*.exe
+*.o
+*.log
