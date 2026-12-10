@@ -55,8 +55,11 @@ static int SelfTest()
     wchar_t me[MAX_PATH]; SHGetFolderPathW(nullptr, CSIDL_PROFILE, nullptr, 0, me); std::wstring u = std::wstring(me).substr(0, std::wstring(me).find_last_of(L'\\'));
     T(!SafeToDeleteProfileDir(me) && !SafeToDeleteProfileDir(u) && !SafeToDeleteProfileDir(u + L"\\Public") && !SafeToDeleteProfileDir(u + L"\\Default") && !SafeToDeleteProfileDir(L"C:\\Windows") &&
       !SafeToDeleteProfileDir(u + L"\\x\\y") && !SafeToDeleteProfileDir(u + L"\\..") && !SafeToDeleteProfileDir(L"") && SafeToDeleteProfileDir(u + L"\\Macro9"), "trava: so apaga pasta de perfil");
-    T(GbText(19756849561ull) == "18,4 GB", "texto de GB");
-    for (const char* s : { PS_INSTALL, PS_LIGHT, PS_CLONE_REG, PS_BOOT_ON, PS_CHECK }) { size_t n = (strlen(PS_COMMON) + strlen(s) + 700) * 2 * 4 / 3 + 200; fprintf(g_tf, "      comando do PowerShell: %u letras\n", (unsigned)n); T(n < 32000, "cabe na linha de comando"); }
+    g_idioma = IDIOMA_PT; T(GbText(19756849561ull) == "18,4 GB" && !strcmp(TR("Perfis"), "Perfis") && TRScript("== PRONTO") == "== PRONTO", "portugues");
+    g_idioma = IDIOMA_EN; T(GbText(19756849561ull) == "18.4 GB" && !strcmp(TR("Perfis"), "Profiles") && !wcscmp(TRW(L"Sair"), L"Quit") && !strcmp(TR(I_PLAY "  Abrir"), I_PLAY "  Open") && TRScript("Say '== PRONTO'") == "Say '== DONE'", "ingles");
+    g_idioma = IDIOMA_AUTO; fprintf(g_tf, "      automatico neste PC: %s\n", IsPt() ? "portugues" : "ingles"); g_idioma = IDIOMA_EN;
+    if (FILE* f = _wfopen((AppDir() + L"\\script_en.ps1").c_str(), L"w")) { for (const char* s : { PS_COMMON, PS_INSTALL, PS_UPDATE, PS_FW_LOCK, PS_FW_OPEN, PS_UNINSTALL, PS_LIGHT, PS_CLONE_REG, PS_BOOT_ON, PS_BOOT_OFF }) fprintf(f, "& {\n%s\n}\n", TRScript(s).c_str()); fclose(f); }
+    for (const char* s : { PS_INSTALL, PS_LIGHT, PS_CLONE_REG, PS_BOOT_ON, PS_CHECK }) { size_t n = (TRScript(PS_COMMON).size() + TRScript(s).size() + 700) * 2 * 4 / 3 + 200; fprintf(g_tf, "      comando do PowerShell: %u letras\n", (unsigned)n); T(n < 32000, "cabe na linha de comando"); }
     fprintf(g_tf, g_bad ? "\n%d FALHAS\n" : "\nTUDO OK\n", g_bad); fclose(g_tf);
     DeleteTree(R);
     return g_bad;
@@ -70,6 +73,9 @@ static void DemoPage()
     wchar_t b[32] = L""; GetEnvironmentVariableW(L"EASYRDP_DEMO_PAGE", b, 32); std::wstring p = b;
     if (p.empty()) return;
     g_page = P_PROFILES; Profile& f = g_profiles[0];
+    if (p == L"inicio") g_page = P_HOME;
+    if (p == L"config") g_page = P_SETTINGS;
+    if (p == L"novo") g_newOpen = true;
     if (p == L"monitor" || p == L"telao") g_page = P_MONITOR;
     if (p == L"telao") SetTelao(true);
     if (p == L"programas") OpenPrograms(f);

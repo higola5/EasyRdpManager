@@ -35,7 +35,7 @@
 
 #include "scripts.h"
 
-#define APP_VERSION "1.0"
+#define APP_VERSION "4.0.1"
 #define OPT_VER L"2"   // sobe quando os ajustes do modo leve mudam (reaplica nos perfis)
 
 // ---------------------------------------------------------------- icones (Segoe Fluent Icons / MDL2)
@@ -101,6 +101,8 @@ static std::wstring U2W(const std::string& s)
     MultiByteToWideChar(CP_UTF8, 0, s.c_str(), (int)s.size(), &w[0], n);
     return w;
 }
+#include "idioma.h"
+
 static std::wstring Lower(std::wstring s) { for (auto& c : s) c = (wchar_t)towlower(c); return s; }
 
 // ---------------------------------------------------------------- log
@@ -185,10 +187,10 @@ static std::string Base64(const unsigned char* d, size_t n)
 static int RunPS(const std::string& body, std::string* out, bool toLog)
 {
 #ifdef EASYRDP_DEMO
-    if (toLog) Log("(teste: nada foi executado)");
+    if (toLog) Log(TR("(teste: nada foi executado)"));
     return 0;
 #endif
-    std::string script = "& {\n" + std::string(PS_COMMON) + "\n" + body + "\n} 2>&1 | ForEach-Object { [Console]::Out.WriteLine([string]$_) }";
+    std::string script = "& {\n" + TRScript(std::string(PS_COMMON) + "\n" + body) + "\n} 2>&1 | ForEach-Object { [Console]::Out.WriteLine([string]$_) }";
     std::wstring ws = U2W(script);
     std::string b64 = Base64((const unsigned char*)ws.data(), ws.size() * 2);
 
@@ -207,7 +209,7 @@ static int RunPS(const std::string& body, std::string* out, bool toLog)
     if (!CreateProcessW(nullptr, buf.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi))
     {
         CloseHandle(rd); CloseHandle(wr);
-        if (toLog) Log("ERRO: não consegui abrir o PowerShell");
+        if (toLog) Log(TR("ERRO: não consegui abrir o PowerShell"));
         return -1;
     }
     CloseHandle(wr);
@@ -250,10 +252,10 @@ struct SysStatus
     {
         if (!valid) return "";
         std::string a = Get("arch");
-        if (a == "ARM64" || a == "ARM") return "Processador ARM não é suportado.";
-        if (On("smode")) return "Saia do modo S do Windows e tente de novo.";
-        if (Build() > 0 && Build() < 7600) return "Precisa do Windows 7 ou mais novo.";
-        if (Get("termsrvfile") == "0") return "Falta um arquivo do Windows (termsrv.dll).";
+        if (a == "ARM64" || a == "ARM") return TR("Processador ARM não é suportado.");
+        if (On("smode")) return TR("Saia do modo S do Windows e tente de novo.");
+        if (Build() > 0 && Build() < 7600) return TR("Precisa do Windows 7 ou mais novo.");
+        if (Get("termsrvfile") == "0") return TR("Falta um arquivo do Windows (termsrv.dll).");
         return "";
     }
     bool Compatible() const { return Incompat().empty(); }
@@ -278,7 +280,7 @@ static void DoCheck()
         a = b + 1;
     }
     s.valid = s.Get("check") == "ok";
-    if (!s.valid) Log("Aviso: a verificação do sistema não terminou direito.");
+    if (!s.valid) Log(TR("Aviso: a verificação do sistema não terminou direito."));
     std::lock_guard<std::mutex> l(g_stMx);
     g_status = s;
     g_statusGen++;
@@ -415,11 +417,11 @@ static std::string NetErr(DWORD e)
     LPWSTR msg = nullptr;
     FormatMessageW(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_IGNORE_INSERTS | (h ? FORMAT_MESSAGE_FROM_HMODULE : FORMAT_MESSAGE_FROM_SYSTEM),
                    h, e, 0, (LPWSTR)&msg, 0, nullptr);
-    std::string s = msg ? W2U(msg) : ("erro " + std::to_string(e));
+    std::string s = msg ? W2U(msg) : (TR("erro ") + std::to_string(e));
     if (msg) LocalFree(msg);
     if (h) FreeLibrary(h);
     while (!s.empty() && (s.back() == '\n' || s.back() == '\r' || s.back() == ' ')) s.pop_back();
-    if (e == NERR_PasswordTooShort) s += " (a senha não atende a politica do Windows: tente uma maior, com letras e números)";
+    if (e == NERR_PasswordTooShort) s += TR(" (a senha não atende a politica do Windows: tente uma maior, com letras e números)");
     return s;
 }
 
@@ -659,11 +661,11 @@ static void MaybeSyncPrograms()
 
 static bool ValidName(const std::string& n, std::string& err)
 {
-    if (n.empty()) { err = "Digite um nome."; return false; }
-    if (n.size() > 20) { err = "Nome muito grande (máximo 20 letras)."; return false; }
+    if (n.empty()) { err = TR("Digite um nome."); return false; }
+    if (n.size() > 20) { err = TR("Nome muito grande (máximo 20 letras)."); return false; }
     for (char c : n)
-        if (strchr("\"/\\[]:;|=,+*?<>@ ", c) || (unsigned char)c < 32) { err = "Use só letras, números, - e _ no nome."; return false; }
-    if (Lower(U2W(n)) == Lower(ComputerName())) { err = "O nome não pode ser igual ao nome do PC."; return false; }
+        if (strchr("\"/\\[]:;|=,+*?<>@ ", c) || (unsigned char)c < 32) { err = TR("Use só letras, números, - e _ no nome."); return false; }
+    if (Lower(U2W(n)) == Lower(ComputerName())) { err = TR("O nome não pode ser igual ao nome do PC."); return false; }
     return true;
 }
 
@@ -685,7 +687,7 @@ static bool CreateProfile(const std::string& nameU, const std::string& pwU, std:
     std::wstring users = WellKnownName(WinBuiltinUsersSid), rd = WellKnownName(WinBuiltinRemoteDesktopUsersSid);
     NetLocalGroupAddMembers(nullptr, users.c_str(), 3, (LPBYTE)&m, 1);
     st = NetLocalGroupAddMembers(nullptr, rd.c_str(), 3, (LPBYTE)&m, 1);
-    if (st != NERR_Success && st != ERROR_MEMBER_IN_ALIAS) { err = "Conta criada, mas não consegui liberar o RDP: " + NetErr(st); return false; }
+    if (st != NERR_Success && st != ERROR_MEMBER_IN_ALIAS) { err = TR("Conta criada, mas não consegui liberar o RDP: ") + NetErr(st); return false; }
     return true;
 }
 
@@ -735,13 +737,13 @@ static bool ExtractViewer()
 
 static void OpenViewer(const Profile& p, bool hidden = false)
 {
-    if (!ExtractViewer()) { Log("ERRO: não consegui preparar o visualizador."); return; }
-    std::wstring cmd = L"\"" + ViewerExe() + L"\" --user \"" + p.name + L"\" --res " + U2W(RES_LIST[p.res]) + L" --som " + (p.som ? L"1" : L"0") + L" --leve " + (p.leve ? L"1" : L"0") + (hidden ? L" --escondido 1" : L"");
+    if (!ExtractViewer()) { Log(TR("ERRO: não consegui preparar o visualizador.")); return; }
+    std::wstring cmd = L"\"" + ViewerExe() + L"\" --user \"" + p.name + L"\" --res " + U2W(RES_LIST[p.res]) + L" --som " + (p.som ? L"1" : L"0") + L" --leve " + (p.leve ? L"1" : L"0") + (hidden ? L" --escondido 1" : L"") + (IsPt() ? L" --idioma pt" : L" --idioma en");
     STARTUPINFOW si{ sizeof(si) }; PROCESS_INFORMATION pi{};
     std::vector<wchar_t> b(cmd.begin(), cmd.end()); b.push_back(0);
     if (CreateProcessW(nullptr, b.data(), nullptr, nullptr, FALSE, 0, nullptr, AppDir().c_str(), &si, &pi))
-    { CloseHandle(pi.hProcess); CloseHandle(pi.hThread); Log("Abrindo o perfil " + p.nameU); }
-    else Log("ERRO ao abrir o visualizador: " + NetErr(GetLastError()));
+    { CloseHandle(pi.hProcess); CloseHandle(pi.hThread); Log(TR("Abrindo o perfil ") + p.nameU); }
+    else Log(TR("ERRO ao abrir o visualizador: ") + NetErr(GetLastError()));
 }
 
 // ---------------------------------------------------------------- senha do app BeeMacro antigo -> formato novo
@@ -762,7 +764,7 @@ static void MigrateOldPasswords()
     if (!CryptUnprotectData(&in, nullptr, &e, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &out)) return;
     std::string pw((char*)out.pbData, out.cbData);
     SecureZeroMemory(out.pbData, out.cbData); LocalFree(out.pbData);
-    if (SavePassword(L"BeeMacro", pw)) Log("Senha salva do app BeeMacro antigo importada.");
+    if (SavePassword(L"BeeMacro", pw)) Log(TR("Senha salva do app BeeMacro antigo importada."));
     SecureZeroMemory(&pw[0], pw.size());
 }
 
@@ -795,7 +797,7 @@ static void MaybeOptimize()
         std::string pathU = W2U(path);
         for (size_t i = 0; (i = pathU.find('\'', i)) != std::string::npos; i += 2) pathU.insert(i, "'");
         std::wstring name = p.name;
-        StartTask(on ? "Deixando o perfil " + p.nameU + " mais leve" : "Tirando o modo leve de " + p.nameU, [name, sid, pathU, on] {
+        StartTask(on ? TR("Deixando o perfil ") + p.nameU + TR(" mais leve") : TR("Tirando o modo leve de ") + p.nameU, [name, sid, pathU, on] {
             std::string out;
             RunPS("$sid = '" + sid + "'\n$profilePath = '" + pathU + "'\n$on = " + (on ? "$true" : "$false") + "\n" + PS_LIGHT, &out, true);
             if (out.find("light=ok") != std::string::npos) IniSet(L"perfil." + Lower(name), L"otimizado", on ? OPT_VER : L"0");
@@ -855,8 +857,8 @@ static void CleanProfileSessions()
     {
         std::string s;
         for (auto& k : killed) { if (!s.empty()) s += ", "; s += W2U(k.first); if (k.second > 1) s += " x" + std::to_string(k.second); }
-        char mb[32]; snprintf(mb, sizeof mb, " (~%.0f MB liberados)", freed);
-        Log("Modo leve: fechado nos perfis: " + s + mb);
+        char mb[32]; snprintf(mb, sizeof mb, TR(" (~%.0f MB liberados)"), freed);
+        Log(TR("Modo leve: fechado nos perfis: ") + s + mb);
     }
 }
 
@@ -1081,9 +1083,9 @@ static bool CheckPassword(const std::wstring& user, const std::string& pwU, std:
     DWORD e = GetLastError();
     SecureZeroMemory(&pw[0], pw.size() * sizeof(wchar_t));
     if (ok) { CloseHandle(tok); return true; }
-    if (e == ERROR_LOGON_FAILURE) err = "Senha errada.";
-    else if (e == ERROR_ACCOUNT_RESTRICTION) err = "A conta não aceita essa senha (senha vazia não funciona no RDP).";
-    else if (e == ERROR_ACCOUNT_DISABLED) err = "Essa conta está desativada.";
+    if (e == ERROR_LOGON_FAILURE) err = TR("Senha errada.");
+    else if (e == ERROR_ACCOUNT_RESTRICTION) err = TR("A conta não aceita essa senha (senha vazia não funciona no RDP).");
+    else if (e == ERROR_ACCOUNT_DISABLED) err = TR("Essa conta está desativada.");
     else err = NetErr(e);
     return false;
 }
@@ -1109,7 +1111,7 @@ static void TickOpenQueue()
     SysStatus st; { std::lock_guard<std::mutex> l(g_stMx); st = g_status; }
     if (!st.Ready())       // PC acabou de ligar: o servico de RDP ainda pode estar subindo
     {
-        if (now - since > 180) { Log("ERRO: o RDP não ficou pronto, não abri os perfis."); g_openQueue.clear(); return; }
+        if (now - since > 180) { Log(TR("ERRO: o RDP não ficou pronto, não abri os perfis.")); g_openQueue.clear(); return; }
         if (now - lastCheck > 5 && !g_busy) { lastCheck = now; QuickCheck(); }
         return;
     }
@@ -1164,7 +1166,7 @@ static void DrawModals()
         ImGui::Dummy(ImVec2(0, S(6)));
         float bw = S(120);
         ImGui::SetCursorPosX(RightAlign(bw * 2 + S(10)));
-        if (Secondary("Cancelar", ImVec2(bw, 0))) ImGui::CloseCurrentPopup();
+        if (Secondary(TR("Cancelar"), ImVec2(bw, 0))) ImGui::CloseCurrentPopup();
         ImGui::SameLine();
         bool go = g_confirm.danger ? Danger(g_confirm.button.c_str(), ImVec2(bw, 0)) : Primary(g_confirm.button.c_str(), ImVec2(bw, 0));
         if (go) { if (g_confirm.action) g_confirm.action(); ImGui::CloseCurrentPopup(); }
@@ -1178,36 +1180,36 @@ static void DrawModals()
     CenterNext(460);
     if (ImGui::BeginPopupModal("##novo", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove))
     {
-        ImGui::PushFont(g_fTitle); ImGui::TextUnformatted("Novo perfil"); ImGui::PopFont();
-        TextWrappedColored(C_MUTED, "Cria uma conta nova no Windows.");
+        ImGui::PushFont(g_fTitle); ImGui::TextUnformatted(TR("Novo perfil")); ImGui::PopFont();
+        TextWrappedColored(C_MUTED, TR("Cria uma conta nova no Windows."));
         ImGui::Dummy(ImVec2(0, S(4)));
         ImGui::PushItemWidth(-1);
-        FieldLabel("Nome");
+        FieldLabel(TR("Nome"));
         if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
-        ImGui::InputTextWithHint("##nome", "ex: Macro1", g_nName, sizeof g_nName, ImGuiInputTextFlags_CharsNoBlank);
-        FieldLabel("Senha");
-        ImGui::InputTextWithHint("##pw", "senha da conta", g_nPw, sizeof g_nPw, ImGuiInputTextFlags_Password);
-        ImGui::InputTextWithHint("##pw2", "repita a senha", g_nPw2, sizeof g_nPw2, ImGuiInputTextFlags_Password);
-        FieldLabel("Resolução da tela do perfil");
+        ImGui::InputTextWithHint("##nome", TR("ex: Macro1"), g_nName, sizeof g_nName, ImGuiInputTextFlags_CharsNoBlank);
+        FieldLabel(TR("Senha"));
+        ImGui::InputTextWithHint("##pw", TR("senha da conta"), g_nPw, sizeof g_nPw, ImGuiInputTextFlags_Password);
+        ImGui::InputTextWithHint("##pw2", TR("repita a senha"), g_nPw2, sizeof g_nPw2, ImGuiInputTextFlags_Password);
+        FieldLabel(TR("Resolução da tela do perfil"));
         ImGui::Combo("##res", &g_nRes, RES_LIST, RES_N);
         ImGui::PopItemWidth();
-        Check("Lembrar a senha", &g_nSave);
-        Check("Som", &g_nSom);
-        Check("Modo leve (menos RAM)", &g_nLeve);
+        Check(TR("Lembrar a senha"), &g_nSave);
+        Check(TR("Som"), &g_nSom);
+        Check(TR("Modo leve (menos RAM)"), &g_nLeve);
         if (!g_nErr.empty()) TextWrappedColored(C_RED, g_nErr.c_str());
         ImGui::Dummy(ImVec2(0, S(4)));
         float bw = S(120);
         ImGui::SetCursorPosX(RightAlign(bw * 2 + S(10)));
         bool close = DismissModal();
-        if (Secondary("Cancelar", ImVec2(bw, 0))) close = true;
+        if (Secondary(TR("Cancelar"), ImVec2(bw, 0))) close = true;
         ImGui::SameLine();
-        if (Primary(I_ADD "  Criar", ImVec2(bw, 0)) || (ImGui::IsKeyPressed(ImGuiKey_Enter) && !ImGui::IsAnyItemActive()))
+        if (Primary(TR(I_ADD "  Criar"), ImVec2(bw, 0)) || (ImGui::IsKeyPressed(ImGuiKey_Enter) && !ImGui::IsAnyItemActive()))
         {
             std::string err;
             std::string nm = g_nName;
             if (!ValidName(nm, err)) g_nErr = err;
-            else if (strlen(g_nPw) < 4) g_nErr = "A senha precisa ter pelo menos 4 caracteres.";
-            else if (strcmp(g_nPw, g_nPw2) != 0) g_nErr = "As senhas não são iguais.";
+            else if (strlen(g_nPw) < 4) g_nErr = TR("A senha precisa ter pelo menos 4 caracteres.");
+            else if (strcmp(g_nPw, g_nPw2) != 0) g_nErr = TR("As senhas não são iguais.");
             else if (!CreateProfile(nm, g_nPw, err)) g_nErr = err;
             else
             {
@@ -1217,7 +1219,7 @@ static void DrawModals()
                 IniSet(sec, L"leve", g_nLeve ? L"1" : L"0");
                 IniSet(sec, L"otimizado", L"0");
                 if (g_nSave) SavePassword(w, g_nPw);
-                Log("Perfil criado: " + nm);
+                Log(TR("Perfil criado: ") + nm);
                 g_refreshProfiles = true;
                 close = true;
             }
@@ -1242,10 +1244,10 @@ static void DrawModals()
         std::wstring sec = L"perfil." + Lower(g_editName);
         bool saved = FileExists(PwFile(g_editName));
         ImGui::PushFont(g_fTitle); ImGui::Text("%s", nmU.c_str()); ImGui::PopFont();
-        TextColored(C_MUTED, "Configurações do perfil");
+        TextColored(C_MUTED, TR("Configurações do perfil"));
         ImGui::Dummy(ImVec2(0, S(2)));
 
-        FieldLabel("Foto");
+        FieldLabel(TR("Foto"));
         {
             float R = S(22);
             ImVec2 p0 = ImGui::GetCursorScreenPos();
@@ -1253,56 +1255,56 @@ static void DrawModals()
             ImGui::Dummy(ImVec2(R * 2 + S(10), R * 2));
             ImGui::SameLine();
             ImGui::SetCursorPosY(ImGui::GetCursorPosY() + R - S(16));
-            if (Secondary(I_FOLDER "  Escolher foto")) PickPhoto(g_editName);
+            if (Secondary(TR(I_FOLDER "  Escolher foto"))) PickPhoto(g_editName);
             if (FileExists(PhotoFile(g_editName)))
             {
                 ImGui::SameLine();
-                if (Secondary(I_DELETE "  Tirar foto")) RemovePhoto(g_editName);
+                if (Secondary(TR(I_DELETE "  Tirar foto"))) RemovePhoto(g_editName);
             }
         }
 
-        FieldLabel("Resolução");
+        FieldLabel(TR("Resolução"));
         ImGui::PushItemWidth(-1);
         if (ImGui::Combo("##eres", &g_eRes, RES_LIST, RES_N)) IniSet(sec, L"res", U2W(RES_LIST[g_eRes]));
         ImGui::PopItemWidth();
-        if (Check("Som", &g_eSom)) IniSet(sec, L"som", g_eSom ? L"1" : L"0");
+        if (Check(TR("Som"), &g_eSom)) IniSet(sec, L"som", g_eSom ? L"1" : L"0");
         ImGui::SameLine(0, S(24));
-        if (Check("Modo leve (menos RAM)", &g_eLeve)) { IniSet(sec, L"leve", g_eLeve ? L"1" : L"0"); if (g_eLeve) IniSet(sec, L"otimizado", L"0"); g_refreshProfiles = true; }
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Desliga coisas inúteis só dentro deste perfil.");
+        if (Check(TR("Modo leve (menos RAM)"), &g_eLeve)) { IniSet(sec, L"leve", g_eLeve ? L"1" : L"0"); if (g_eLeve) IniSet(sec, L"otimizado", L"0"); g_refreshProfiles = true; }
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip(TR("Desliga coisas inúteis só dentro deste perfil."));
         if (g_eLeve)
         {
             bool done = IniGet(sec, L"otimizado", L"0") == OPT_VER;
-            TextWrappedColored(done ? C_GREEN : C_AMBER, done ? I_CHECK "  Aplicado." : I_INFO "  Aplica depois do primeiro login.");
+            TextWrappedColored(done ? C_GREEN : C_AMBER, done ? TR(I_CHECK "  Aplicado.") : TR(I_INFO "  Aplica depois do primeiro login."));
         }
-        TextWrappedColored(C_MUTED, "Vale na próxima vez que abrir.");
+        TextWrappedColored(C_MUTED, TR("Vale na próxima vez que abrir."));
 
         ImGui::Separator();
-        FieldLabel("Senha salva");
+        FieldLabel(TR("Senha salva"));
         if (saved)
         {
-            TextColored(C_GREEN, I_CHECK "  Senha salva neste PC (criptografada)");
-            if (Secondary(I_DELETE "  Esquecer senha salva")) { ForgetPassword(g_editName); g_eMsg = "Senha salva apagada."; g_eMsgOk = true; g_refreshProfiles = true; }
+            TextColored(C_GREEN, TR(I_CHECK "  Senha salva neste PC (criptografada)"));
+            if (Secondary(TR(I_DELETE "  Esquecer senha salva"))) { ForgetPassword(g_editName); g_eMsg = TR("Senha salva apagada."); g_eMsgOk = true; g_refreshProfiles = true; }
         }
-        else TextColored(C_MUTED, "Nenhuma senha salva. O perfil vai pedir a senha ao conectar.");
+        else TextColored(C_MUTED, TR("Nenhuma senha salva. O perfil vai pedir a senha ao conectar."));
 
         ImGui::Separator();
-        FieldLabel("Trocar a senha da conta");
+        FieldLabel(TR("Trocar a senha da conta"));
         ImGui::PushItemWidth(-1);
-        ImGui::InputTextWithHint("##epw", "nova senha", g_ePw, sizeof g_ePw, ImGuiInputTextFlags_Password);
-        ImGui::InputTextWithHint("##epw2", "repita a nova senha", g_ePw2, sizeof g_ePw2, ImGuiInputTextFlags_Password);
+        ImGui::InputTextWithHint("##epw", TR("nova senha"), g_ePw, sizeof g_ePw, ImGuiInputTextFlags_Password);
+        ImGui::InputTextWithHint("##epw2", TR("repita a nova senha"), g_ePw2, sizeof g_ePw2, ImGuiInputTextFlags_Password);
         ImGui::PopItemWidth();
-        Check("Lembrar a senha", &g_eSave);
-        if (Secondary(I_KEY "  Trocar senha"))
+        Check(TR("Lembrar a senha"), &g_eSave);
+        if (Secondary(TR(I_KEY "  Trocar senha")))
         {
             std::string err;
-            if (strlen(g_ePw) < 4) { g_eMsg = "A senha precisa ter pelo menos 4 caracteres."; g_eMsgOk = false; }
-            else if (strcmp(g_ePw, g_ePw2) != 0) { g_eMsg = "As senhas não são iguais."; g_eMsgOk = false; }
+            if (strlen(g_ePw) < 4) { g_eMsg = TR("A senha precisa ter pelo menos 4 caracteres."); g_eMsgOk = false; }
+            else if (strcmp(g_ePw, g_ePw2) != 0) { g_eMsg = TR("As senhas não são iguais."); g_eMsgOk = false; }
             else if (!SetAccountPassword(g_editName, g_ePw, err)) { g_eMsg = err; g_eMsgOk = false; }
             else
             {
                 if (g_eSave) SavePassword(g_editName, g_ePw); else ForgetPassword(g_editName);
-                g_eMsg = "Senha trocada."; g_eMsgOk = true;
-                Log("Senha trocada: " + nmU);
+                g_eMsg = TR("Senha trocada."); g_eMsgOk = true;
+                Log(TR("Senha trocada: ") + nmU);
                 Wipe(g_ePw, sizeof g_ePw); Wipe(g_ePw2, sizeof g_ePw2);
                 g_refreshProfiles = true;
             }
@@ -1311,7 +1313,7 @@ static void DrawModals()
         ImGui::Dummy(ImVec2(0, S(4)));
         float bw = S(120);
         ImGui::SetCursorPosX(RightAlign(bw));
-        if (Primary("Fechar", ImVec2(bw, 0)) || DismissModal())
+        if (Primary(TR("Fechar"), ImVec2(bw, 0)) || DismissModal())
         {
             Wipe(g_ePw, sizeof g_ePw); Wipe(g_ePw2, sizeof g_ePw2);
             g_refreshProfiles = true;
@@ -1329,24 +1331,24 @@ static void DrawModals()
     {
         if (DismissModal()) ImGui::CloseCurrentPopup();
         std::string nmU = W2U(g_delName);
-        ImGui::PushFont(g_fBold); ImGui::Text("Excluir o perfil %s?", nmU.c_str()); ImGui::PopFont();
-        TextWrappedColored(C_MUTED, "Fecha o perfil e apaga a conta do Windows. Não dá para desfazer.");
+        ImGui::PushFont(g_fBold); ImGui::Text(TR("Excluir o perfil %s?"), nmU.c_str()); ImGui::PopFont();
+        TextWrappedColored(C_MUTED, TR("Fecha o perfil e apaga a conta do Windows. Não dá para desfazer."));
         ULONGLONG dsz = DiskOf(g_delName);
-        std::string dl = "Apagar todos os arquivos dele" + (dsz ? " (libera " + GbText(dsz) + ")" : std::string());
+        std::string dl = TR("Apagar todos os arquivos dele") + (dsz ? TR(" (libera ") + GbText(dsz) + ")" : std::string());
         Check(dl.c_str(), &g_delFiles);
         ImGui::Dummy(ImVec2(0, S(6)));
         float bw = S(120);
         ImGui::SetCursorPosX(RightAlign(bw * 2 + S(10)));
-        if (Secondary("Cancelar", ImVec2(bw, 0))) ImGui::CloseCurrentPopup();
+        if (Secondary(TR("Cancelar"), ImVec2(bw, 0))) ImGui::CloseCurrentPopup();
         ImGui::SameLine();
-        if (Danger(I_DELETE "  Excluir", ImVec2(bw, 0)))
+        if (Danger(TR(I_DELETE "  Excluir"), ImVec2(bw, 0)))
         {
             std::wstring name = g_delName;
             bool files = g_delFiles;
             DWORD session = 0; bool hasSession = false;
             for (auto& p : g_profiles) if (p.name == name && p.state) { session = p.session; hasSession = true; }
             ForgetPhotoCache(name);
-            StartTask("Excluindo " + nmU, [name, files, session, hasSession]() { DeleteProfileFully(name, files, session, hasSession); });
+            StartTask(TR("Excluindo ") + nmU, [name, files, session, hasSession]() { DeleteProfileFully(name, files, session, hasSession); });
             ImGui::CloseCurrentPopup();
         }
         ImGui::EndPopup();
@@ -1364,23 +1366,23 @@ static void DrawModals()
     {
         std::string nmU = W2U(g_pwName);
         bool close = DismissModal();
-        ImGui::PushFont(g_fTitle); ImGui::Text("Entrar em %s", nmU.c_str()); ImGui::PopFont();
-        TextWrappedColored(C_MUTED, "Digite a senha do perfil.");
+        ImGui::PushFont(g_fTitle); ImGui::Text(TR("Entrar em %s"), nmU.c_str()); ImGui::PopFont();
+        TextWrappedColored(C_MUTED, TR("Digite a senha do perfil."));
         ImGui::PushItemWidth(-1);
         if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
-        bool enter = ImGui::InputTextWithHint("##pwin", "senha", g_pwBuf, sizeof g_pwBuf, ImGuiInputTextFlags_Password | ImGuiInputTextFlags_EnterReturnsTrue);
+        bool enter = ImGui::InputTextWithHint("##pwin", TR("senha"), g_pwBuf, sizeof g_pwBuf, ImGuiInputTextFlags_Password | ImGuiInputTextFlags_EnterReturnsTrue);
         ImGui::PopItemWidth();
-        Check("Lembrar a senha", &g_pwSave);
+        Check(TR("Lembrar a senha"), &g_pwSave);
         if (!g_pwErr.empty()) TextWrappedColored(C_RED, g_pwErr.c_str());
         ImGui::Dummy(ImVec2(0, S(4)));
         float bw = S(120);
         ImGui::SetCursorPosX(RightAlign(bw * 2 + S(10)));
-        if (Secondary("Cancelar", ImVec2(bw, 0))) close = true;
+        if (Secondary(TR("Cancelar"), ImVec2(bw, 0))) close = true;
         ImGui::SameLine();
-        if (Primary(I_PLAY "  Entrar", ImVec2(bw, 0)) || enter)
+        if (Primary(TR(I_PLAY "  Entrar"), ImVec2(bw, 0)) || enter)
         {
             std::string err;
-            if (!g_pwBuf[0]) g_pwErr = "Digite a senha.";
+            if (!g_pwBuf[0]) g_pwErr = TR("Digite a senha.");
             else if (!CheckPassword(g_pwName, g_pwBuf, err)) { g_pwErr = err; Wipe(g_pwBuf, sizeof g_pwBuf); ImGui::SetKeyboardFocusHere(-1); }
             else
             {
@@ -1466,21 +1468,21 @@ static void CheckRow(const char* label, int st, const std::string& detail, float
 
 static void PageHome(const SysStatus& st, bool busy, const std::string& busyText)
 {
-    PageHeader("Início", "");
+    PageHeader(TR("Início"), "");
 
     // ---- cartao principal
     BeginCard("##hero");
     {
         ImU32 col; const char* icon; const char* title; const char* desc;
         bool checkingHero = !st.valid || !g_allRevealed;
-        if (checkingHero) { col = C_ACCENT; icon = ""; title = "Verificando..."; desc = ""; }
-        else if (!st.Compatible()) { col = C_RED; icon = I_CLOSE; title = "Não funciona neste Windows"; desc = nullptr; }
-        else if (!st.Wrapper() && st.Get("online") == "0") { col = C_AMBER; icon = I_WARN; title = "Seu Windows ainda não tem suporte"; desc = "Tente de novo em alguns dias."; }
-        else if (!st.Wrapper()) { col = C_AMBER; icon = I_DOWNLOAD; title = "Falta instalar"; desc = "Clique em Instalar."; }
-        else if (st.NeedsUpdate() && st.Get("online") == "0") { col = C_AMBER; icon = I_WARN; title = "Esperando suporte"; desc = "O Windows atualizou. Tente de novo em alguns dias."; }
-        else if (st.NeedsUpdate()) { col = C_AMBER; icon = I_WARN; title = "O Windows atualizou"; desc = "Clique em Atualizar."; }
-        else if (!st.Ready()) { col = C_AMBER; icon = I_TOOL; title = "Algo está desligado"; desc = "Clique em Reparar."; }
-        else { col = C_GREEN; icon = I_CHECK; title = "Tudo pronto"; desc = "Vá em Perfis para abrir."; }
+        if (checkingHero) { col = C_ACCENT; icon = ""; title = TR("Verificando..."); desc = ""; }
+        else if (!st.Compatible()) { col = C_RED; icon = I_CLOSE; title = TR("Não funciona neste Windows"); desc = nullptr; }
+        else if (!st.Wrapper() && st.Get("online") == "0") { col = C_AMBER; icon = I_WARN; title = TR("Seu Windows ainda não tem suporte"); desc = TR("Tente de novo em alguns dias."); }
+        else if (!st.Wrapper()) { col = C_AMBER; icon = I_DOWNLOAD; title = TR("Falta instalar"); desc = TR("Clique em Instalar."); }
+        else if (st.NeedsUpdate() && st.Get("online") == "0") { col = C_AMBER; icon = I_WARN; title = TR("Esperando suporte"); desc = TR("O Windows atualizou. Tente de novo em alguns dias."); }
+        else if (st.NeedsUpdate()) { col = C_AMBER; icon = I_WARN; title = TR("O Windows atualizou"); desc = TR("Clique em Atualizar."); }
+        else if (!st.Ready()) { col = C_AMBER; icon = I_TOOL; title = TR("Algo está desligado"); desc = TR("Clique em Reparar."); }
+        else { col = C_GREEN; icon = I_CHECK; title = TR("Tudo pronto"); desc = TR("Vá em Perfis para abrir."); }
 
         ImVec2 p = ImGui::GetCursorScreenPos();
         float R = S(28);
@@ -1506,22 +1508,22 @@ static void PageHome(const SysStatus& st, bool busy, const std::string& busyText
         }
         else if (st.valid)
         {
-            if (!st.Compatible()) { if (Secondary(I_REFRESH "  Verificar de novo")) StartTask("Verificando o PC", [] {}); }
-            else if (!st.Wrapper()) { if (Primary(I_DOWNLOAD "  Instalar tudo")) StartTask("Instalando e configurando", [] { RunPS(PS_INSTALL, nullptr, true); }); }
-            else if (st.NeedsUpdate()) { if (Primary(I_DOWNLOAD "  Atualizar agora")) StartTask("Atualizando a configuração", [] { RunPS(PS_UPDATE, nullptr, true); }); }
-            else if (!st.Ready()) { if (Primary(I_TOOL "  Reparar")) StartTask("Reparando", [] { RunPS(PS_INSTALL, nullptr, true); }); }
-            else { if (Primary(I_PEOPLE "  Ir para Perfis")) g_page = P_PROFILES; }
+            if (!st.Compatible()) { if (Secondary(TR(I_REFRESH "  Verificar de novo"))) StartTask(TR("Verificando o PC"), [] {}); }
+            else if (!st.Wrapper()) { if (Primary(TR(I_DOWNLOAD "  Instalar tudo"))) StartTask(TR("Instalando e configurando"), [] { RunPS(PS_INSTALL, nullptr, true); }); }
+            else if (st.NeedsUpdate()) { if (Primary(TR(I_DOWNLOAD "  Atualizar agora"))) StartTask(TR("Atualizando a configuração"), [] { RunPS(PS_UPDATE, nullptr, true); }); }
+            else if (!st.Ready()) { if (Primary(TR(I_TOOL "  Reparar"))) StartTask(TR("Reparando"), [] { RunPS(PS_INSTALL, nullptr, true); }); }
+            else { if (Primary(TR(I_PEOPLE "  Ir para Perfis"))) g_page = P_PROFILES; }
 
             if (st.Wrapper() && st.Compatible())
             {
                 ImGui::SameLine();
-                if (Secondary(I_REFRESH "  Procurar atualização")) StartTask("Procurando atualização", [] { RunPS(PS_UPDATE, nullptr, true); });
+                if (Secondary(TR(I_REFRESH "  Procurar atualização"))) StartTask(TR("Procurando atualização"), [] { RunPS(PS_UPDATE, nullptr, true); });
                 if (st.Ready())
                 {
                     ImGui::SameLine();
-                    if (Secondary(I_TOOL "  Reparar"))
-                        AskConfirm("Reparar tudo?", "Os perfis abertos caem por alguns segundos e voltam sozinhos.", "Reparar", false,
-                                   [] { StartTask("Reparando", [] { RunPS(PS_INSTALL, nullptr, true); }); });
+                    if (Secondary(TR(I_TOOL "  Reparar")))
+                        AskConfirm(TR("Reparar tudo?"), TR("Os perfis abertos caem por alguns segundos e voltam sozinhos."), TR("Reparar"), false,
+                                   [] { StartTask(TR("Reparando"), [] { RunPS(PS_INSTALL, nullptr, true); }); });
                 }
             }
         }
@@ -1589,16 +1591,17 @@ static void PickPhoto(const std::wstring& user)
     wchar_t file[MAX_PATH] = L"";
     OPENFILENAMEW of{}; of.lStructSize = sizeof(of);
     of.hwndOwner = g_hwnd;
-    of.lpstrFilter = L"Imagens\0*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.webp;*.tif;*.tiff;*.ico\0Todos os arquivos\0*.*\0";
+    of.lpstrFilter = !IsPt() ? L"Images\0*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.webp;*.tif;*.tiff;*.ico\0All files\0*.*\0" :
+                     L"Imagens\0*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.webp;*.tif;*.tiff;*.ico\0Todos os arquivos\0*.*\0";
     of.lpstrFile = file; of.nMaxFile = MAX_PATH;
-    of.lpstrTitle = L"Escolha a foto do perfil";
+    of.lpstrTitle = TRW(L"Escolha a foto do perfil");
     of.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
     if (!GetOpenFileNameW(&of)) return;
     ID3D11ShaderResourceView* test = LoadPhotoTexture(file);
-    if (!test) { Log("Não consegui abrir essa imagem."); return; }
+    if (!test) { Log(TR("Não consegui abrir essa imagem.")); return; }
     test->Release();
     ForgetPhotoCache(user);
-    if (CopyFileW(file, PhotoFile(user).c_str(), FALSE)) Log("Foto trocada: " + W2U(user)); else Log("ERRO ao salvar a foto.");
+    if (CopyFileW(file, PhotoFile(user).c_str(), FALSE)) Log(TR("Foto trocada: ") + W2U(user)); else Log(TR("ERRO ao salvar a foto."));
 }
 static void RemovePhoto(const std::wstring& user) { ForgetPhotoCache(user); DeleteFileW(PhotoFile(user).c_str()); }
 
@@ -1647,7 +1650,7 @@ static std::string RamText(double mb)
 {
     char b[32];
     if (mb >= 1024) snprintf(b, sizeof b, "%.1f GB", mb / 1024); else snprintf(b, sizeof b, "%.0f MB", mb);
-    for (char* c = b; *c; c++) if (*c == '.') *c = ',';
+    if (IsPt()) for (char* c = b; *c; c++) if (*c == '.') *c = ',';
     return b;
 }
 static std::string Pct(double v) { return std::to_string((int)(v + 0.5)) + "%"; }
@@ -1669,14 +1672,14 @@ static void CardStats(const Profile& p, ImVec2 at, float width)
     if (p.state)
     {
         SessStats s = StatsOf(p.session);
-        c.push_back({ "CPU", Pct(s.cpu), "Quanto este perfil usa do processador inteiro" });
-        if (s.hasGpu) c.push_back({ "GPU", Pct(s.gpu), "Quanto este perfil usa da placa de vídeo" });
-        c.push_back({ "RAM", RamText(s.ramMB), "Memória que este perfil usa agora" });
+        c.push_back({ "CPU", Pct(s.cpu), TR("Quanto este perfil usa do processador inteiro") });
+        if (s.hasGpu) c.push_back({ "GPU", Pct(s.gpu), TR("Quanto este perfil usa da placa de vídeo") });
+        c.push_back({ "RAM", RamText(s.ramMB), TR("Memória que este perfil usa agora") });
     }
     ULONGLONG disk = DiskOf(p.name);
-    if (disk) c.push_back({ "Disco", GbText(disk), "Espaço que este perfil ocupa no PC" });
+    if (disk) c.push_back({ TR("Disco"), GbText(disk), TR("Espaço que este perfil ocupa no PC") });
     std::string up = p.state ? UptimeText(p.logon) : "";
-    if (!up.empty()) c.push_back({ "Ligado", up, "Há quanto tempo está ligado" });
+    if (!up.empty()) c.push_back({ TR("Ligado"), up, TR("Há quanto tempo está ligado") });
 
     ImDrawList* dl = ImGui::GetWindowDrawList();
     ImVec2 m = ImGui::GetMousePos();
@@ -1735,7 +1738,7 @@ static void ProfileCard(Profile& p, int num, const SysStatus& st, bool busy, boo
         char ns[12]; snprintf(ns, sizeof ns, "%d", num);
         ImVec2 nsz = g_fBold->CalcTextSizeA(g_fBold->FontSize, FLT_MAX, 0, ns);
         dl->AddText(g_fBold, g_fBold->FontSize, nb + (nbs - nsz) * 0.5f, dragged ? C_ACCENT2 : C_TEXT, ns);
-        if (ImGui::IsMouseHoveringRect(nb, nb + nbs) && !g_dragging) ImGui::SetTooltip("Arraste para mudar a ordem");
+        if (ImGui::IsMouseHoveringRect(nb, nb + nbs) && !g_dragging) ImGui::SetTooltip(TR("Arraste para mudar a ordem"));
 
         // foto (clique para trocar)
         float R = S(24);
@@ -1749,7 +1752,7 @@ static void ProfileCard(Profile& p, int num, const SysStatus& st, bool busy, boo
             dl->AddCircleFilled(ac, R, IM_COL32(0, 0, 0, 120), 40);
             ImVec2 es = ImGui::CalcTextSize(I_EDIT);
             dl->AddText(ac - es * 0.5f, IM_COL32(255, 255, 255, 230), I_EDIT);
-            ImGui::SetTooltip("Clique para trocar a foto");
+            ImGui::SetTooltip(TR("Clique para trocar a foto"));
             ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
         }
 
@@ -1764,21 +1767,21 @@ static void ProfileCard(Profile& p, int num, const SysStatus& st, bool busy, boo
         ImGui::BeginGroup();
         ImGui::PushFont(g_fBold); ImGui::TextUnformatted(p.nameU.c_str()); ImGui::PopFont();
         const char* pill; ImU32 pc;
-        if (p.disabled) { pill = "conta desativada"; pc = C_RED; }
-        else if (p.state == 1) { pill = "Conectado"; pc = C_GREEN; }
-        else if (p.state == 2) { pill = "Desconectado"; pc = C_AMBER; }
-        else { pill = "Desligado"; pc = C_MUTED; }
+        if (p.disabled) { pill = TR("conta desativada"); pc = C_RED; }
+        else if (p.state == 1) { pill = TR("Conectado"); pc = C_GREEN; }
+        else if (p.state == 2) { pill = TR("Desconectado"); pc = C_AMBER; }
+        else { pill = TR("Desligado"); pc = C_MUTED; }
         float used = ImGui::CalcTextSize(pill).x + S(16);
         Pill(pill, pc);
-        if (p.state == 2 && ImGui::IsItemHovered()) ImGui::SetTooltip("Clique em Abrir para voltar.");
+        if (p.state == 2 && ImGui::IsItemHovered()) ImGui::SetTooltip(TR("Clique em Abrir para voltar."));
 
         // detalhes: o que nao couber sai, do menos importante pro mais importante
         struct Part { std::string s; int prio; };
         std::vector<Part> parts;
         parts.push_back({ RES_LIST[p.res], 4 });
-        parts.push_back({ p.savedPw ? "senha salva" : "pede senha", 3 });
-        if (p.som) parts.push_back({ "com som", 5 });
-        if (p.leve) parts.push_back({ "modo leve", 2 });
+        parts.push_back({ p.savedPw ? TR("senha salva") : TR("pede senha"), 3 });
+        if (p.som) parts.push_back({ TR("com som"), 5 });
+        if (p.leve) parts.push_back({ TR("modo leve"), 2 });
         float adminW = p.admin ? ImGui::CalcTextSize("admin").x + S(16) + S(8) : 0;
         auto join = [&]() { std::string s; for (auto& x : parts) { if (!s.empty()) s += "  \xC2\xB7  "; s += x.s; } return s; };
         std::string info = join();
@@ -1794,57 +1797,57 @@ static void ProfileCard(Profile& p, int num, const SysStatus& st, bool busy, boo
             ImGui::SetCursorPosY(ImGui::GetCursorPosY() + S(2));
             TextColored(C_MUTED, info.c_str());
         }
-        if (p.admin && used + adminW <= maxW) { ImGui::SameLine(); Pill("admin", C_AMBER); if (ImGui::IsItemHovered()) ImGui::SetTooltip("Conta de administrador."); }
+        if (p.admin && used + adminW <= maxW) { ImGui::SameLine(); Pill("admin", C_AMBER); if (ImGui::IsItemHovered()) ImGui::SetTooltip(TR("Conta de administrador.")); }
         ImGui::EndGroup();
 
         float y = cur0.y + S(4);
         ImGui::SetCursorPos(ImVec2(btnX, y));
         bool canOpen = st.Ready() && !p.disabled && !p.isMe;
-        const char* lbl = !p.viewerOpen ? I_PLAY "  Abrir" : p.viewerVisible ? I_HIDE "  Ocultar" : I_SHOW "  Mostrar";
+        const char* lbl = !p.viewerOpen ? TR(I_PLAY "  Abrir") : p.viewerVisible ? TR(I_HIDE "  Ocultar") : TR(I_SHOW "  Mostrar");
         bool clicked = p.viewerOpen && p.viewerVisible ? Secondary(lbl, ImVec2(wOpen, 0), canOpen) : Primary(lbl, ImVec2(wOpen, 0), canOpen);
         if (clicked)
         {
             if (p.viewerOpen && SignalViewer(p.name, p.viewerVisible ? L"_ocultar" : L"_mostrar")) p.viewerVisible = !p.viewerVisible;
             else OpenOrAsk(p);
         }
-        if (p.isMe && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) ImGui::SetTooltip("É a sua conta.");
+        if (p.isMe && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) ImGui::SetTooltip(TR("É a sua conta."));
         if (p.viewerOpen)
         {
             ImGui::SameLine(0, sp); ImGui::SetCursorPosY(y);
-            if (IconBtn(I_CLOSE, "fechar", "Fechar"))
+            if (IconBtn(I_CLOSE, "fechar", TR("Fechar")))
             {
-                if (SignalViewer(p.name, L"_sair")) Log("Janela fechada: " + p.nameU);
+                if (SignalViewer(p.name, L"_sair")) Log(TR("Janela fechada: ") + p.nameU);
                 p.viewerOpen = p.viewerVisible = false;
                 g_refreshProfiles = true;
             }
         }
         ImGui::SameLine(0, sp); ImGui::SetCursorPosY(y);
-        if (IconBtn(I_APPS, "prog", "Programas ao iniciar", p.progs.empty() && !p.boot ? C_MUTED : C_ACCENT2, !p.isMe)) OpenPrograms(p);
+        if (IconBtn(I_APPS, "prog", TR("Programas ao iniciar"), p.progs.empty() && !p.boot ? C_MUTED : C_ACCENT2, !p.isMe)) OpenPrograms(p);
         ImGui::SameLine(0, sp); ImGui::SetCursorPosY(y);
-        if (IconBtn(I_COPY, "clone", p.path.empty() ? "Abra o perfil uma vez antes de clonar" : "Clonar perfil", C_MUTED, !p.isMe && !p.path.empty() && !busy)) OpenClone(p);
+        if (IconBtn(I_COPY, "clone", p.path.empty() ? TR("Abra o perfil uma vez antes de clonar") : TR("Clonar perfil"), C_MUTED, !p.isMe && !p.path.empty() && !busy)) OpenClone(p);
         ImGui::SameLine(0, sp); ImGui::SetCursorPosY(y);
-        if (IconBtn(I_EDIT, "ed", "Configurar"))
+        if (IconBtn(I_EDIT, "ed", TR("Configurar")))
         {
             g_editName = p.name; g_eRes = p.res; g_eSom = p.som; g_eLeve = p.leve; g_eSave = true;
             Wipe(g_ePw, sizeof g_ePw); Wipe(g_ePw2, sizeof g_ePw2); g_eMsg.clear();
             g_editOpen = true;
         }
         ImGui::SameLine(0, sp); ImGui::SetCursorPosY(y);
-        if (IconBtn(I_POWER, "off", "Encerrar sessão (fecha tudo que está aberto no perfil)", C_AMBER, p.state != 0 && !busy))
+        if (IconBtn(I_POWER, "off", TR("Encerrar sessão (fecha tudo que está aberto no perfil)"), C_AMBER, p.state != 0 && !busy))
         {
             DWORD sid = p.session; std::string n = p.nameU;
-            AskConfirm("Encerrar a sessão de " + n + "?", "Fecha tudo que está aberto nele.", "Encerrar", true,
+            AskConfirm(TR("Encerrar a sessão de ") + n + "?", TR("Fecha tudo que está aberto nele."), TR("Encerrar"), true,
                        [sid, n, w = p.name] {
                            std::thread([=] {
                                CloseProfileWindow(w);      // senao a janela reconecta e abre a sessao de novo
-                               if (WTSLogoffSession(WTS_CURRENT_SERVER_HANDLE, sid, FALSE)) Log("Sessão encerrada: " + n); else Log("ERRO ao encerrar sessão: " + NetErr(GetLastError()));
+                               if (WTSLogoffSession(WTS_CURRENT_SERVER_HANDLE, sid, FALSE)) Log(TR("Sessão encerrada: ") + n); else Log(TR("ERRO ao encerrar sessão: ") + NetErr(GetLastError()));
                                g_refreshProfiles = true;
                            }).detach();
                        });
         }
         ImGui::SameLine(0, sp); ImGui::SetCursorPosY(y);
         bool canDel = !p.isMe && !p.admin && !busy;
-        if (IconBtn(I_DELETE, "del", canDel ? "Excluir perfil" : "Contas admin ou a sua própria conta não podem ser excluídas aqui", C_RED, canDel))
+        if (IconBtn(I_DELETE, "del", canDel ? TR("Excluir perfil") : TR("Contas admin ou a sua própria conta não podem ser excluídas aqui"), C_RED, canDel))
         {
             g_delName = p.name; g_delFiles = true; g_delOpen = true;
         }
@@ -1857,11 +1860,11 @@ static void ProfileCard(Profile& p, int num, const SysStatus& st, bool busy, boo
 static void PageProfiles(const SysStatus& st, bool busy)
 {
     float titleY = ImGui::GetCursorPosY();
-    PageHeader("Perfis", "");
+    PageHeader(TR("Perfis"), "");
     float after = ImGui::GetCursorPosY();
     float bw = S(150);
     ImGui::SetCursorPos(ImVec2(RightAlign(bw), titleY + S(6)));
-    if (Primary(I_ADD "  Novo perfil", ImVec2(bw, 0)))
+    if (Primary(TR(I_ADD "  Novo perfil"), ImVec2(bw, 0)))
     {
         g_nName[0] = 0; Wipe(g_nPw, sizeof g_nPw); Wipe(g_nPw2, sizeof g_nPw2);
         g_nSave = true; g_nSom = false; g_nLeve = true; g_nRes = 0; g_nErr.clear();
@@ -1873,21 +1876,21 @@ static void PageProfiles(const SysStatus& st, bool busy)
     {
         BeginCard("##warnready");
         TextColored(C_AMBER, I_WARN); ImGui::SameLine();
-        TextWrappedColored(C_TEXT, "Vá em Início e instale primeiro.");
-        if (Secondary("Ir para Início")) g_page = P_HOME;
+        TextWrappedColored(C_TEXT, TR("Vá em Início e instale primeiro."));
+        if (Secondary(TR("Ir para Início"))) g_page = P_HOME;
         EndCard();
         ImGui::Dummy(ImVec2(0, S(6)));
     }
 
     // clonando ou excluindo
     std::string bt; { std::lock_guard<std::mutex> l(g_busyMx); bt = g_busyText; }
-    if (busy && (bt.rfind("Clonando", 0) == 0 || bt.rfind("Excluindo", 0) == 0))
+    if (busy && (bt.rfind(TR("Clonando"), 0) == 0 || bt.rfind(TR("Excluindo"), 0) == 0))
     {
         BeginCard("##prog");
         Spinner(S(8), C_ACCENT); ImGui::SameLine(0, S(12));
         ULONGLONG tot = g_clone.st.total, dn = g_clone.st.done;
         bool copying = bt[0] == 'C' && tot > 0;
-        TextColored(C_TEXT, (bt + (copying ? "   " + GbText(dn) + " de " + GbText(tot) : std::string("..."))).c_str());
+        TextColored(C_TEXT, (bt + (copying ? "   " + GbText(dn) + TR(" de ") + GbText(tot) : std::string("..."))).c_str());
         if (copying)
         {
             ImVec2 a = ImGui::GetCursorScreenPos(); float w = ImGui::GetContentRegionAvail().x, h = S(6), f = ImClamp((float)((double)dn / tot), 0.0f, 1.0f);
@@ -1903,8 +1906,8 @@ static void PageProfiles(const SysStatus& st, bool busy)
     {
         BeginCard("##empty");
         ImGui::Dummy(ImVec2(0, S(20)));
-        const char* t1 = "Nenhum perfil ainda";
-        const char* t2 = "Crie um perfil para rodar uma segunda conta em paralelo.";
+        const char* t1 = TR("Nenhum perfil ainda");
+        const char* t2 = TR("Crie um perfil para rodar uma segunda conta em paralelo.");
         float w = ImGui::GetContentRegionAvail().x;
         ImGui::PushFont(g_fBold);
         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (w - ImGui::CalcTextSize(t1).x) * 0.5f); ImGui::TextUnformatted(t1);
@@ -1977,7 +1980,7 @@ static void PageProfiles(const SysStatus& st, bool busy)
             SaveOrder(g_profiles);
             std::string s;
             for (auto& p : g_profiles) { if (!s.empty()) s += ", "; s += "RDP " + std::to_string(p.num) + " " + p.nameU; }
-            Log("Nova ordem: " + s);
+            Log(TR("Nova ordem: ") + s);
         }
     }
 }
@@ -2011,40 +2014,62 @@ static void SettingRow(const char* title, const char* desc, bool value, bool ena
 
 static void PageSettings(const SysStatus& st, bool busy)
 {
-    PageHeader("Configurações", "");
+    PageHeader(TR("Configurações"), "");
 
     BeginCard("##seg");
     {
-        ImGui::PushFont(g_fBold); TextColored(C_MUTED, I_SHIELD "  SEGURANÇA"); ImGui::PopFont();
+        ImGui::PushFont(g_fBold); TextColored(C_MUTED, TR(I_SHIELD "  SEGURANÇA")); ImGui::PopFont();
         ImGui::Dummy(ImVec2(0, S(4)));
         // o estado do firewall so vem da verificacao completa: roda uma vez, quieta, ao abrir esta pagina
         static bool fullAsked = false;
         if (!fullAsked && st.Get("fwlock").empty() && !busy) { fullAsked = true; std::thread([] { DoCheck(); }).detach(); }
         bool locked = st.On("fwlock");
-        SettingRow("Bloquear outros PCs",
-                   "Só este PC abre os perfis.",
+        SettingRow(TR("Bloquear outros PCs"),
+                   TR("Só este PC abre os perfis."),
                    locked, st.valid && !busy && !st.Get("fwlock").empty(), [](bool on) {
-                       if (on) StartTask("Bloqueando acesso externo", [] { RunPS(PS_FW_LOCK, nullptr, true); });
-                       else AskConfirm("Liberar acesso pela rede?", "Outros PCs vão poder tentar entrar. Tem certeza?", "Liberar", true,
-                                       [] { StartTask("Liberando acesso pela rede", [] { RunPS(PS_FW_OPEN, nullptr, true); }); });
+                       if (on) StartTask(TR("Bloqueando acesso externo"), [] { RunPS(PS_FW_LOCK, nullptr, true); });
+                       else AskConfirm(TR("Liberar acesso pela rede?"), TR("Outros PCs vão poder tentar entrar. Tem certeza?"), TR("Liberar"), true,
+                                       [] { StartTask(TR("Liberando acesso pela rede"), [] { RunPS(PS_FW_OPEN, nullptr, true); }); });
                    }, "##fw");
+    }
+    EndCard();
+    ImGui::Dummy(ImVec2(0, S(8)));
+
+    BeginCard("##idioma");
+    {
+        ImGui::PushFont(g_fBold); TextColored(C_MUTED, TR("IDIOMA")); ImGui::PopFont();
+        ImGui::Dummy(ImVec2(0, S(4)));
+        float cw = S(170), y0 = ImGui::GetCursorPosY(), avail = ImGui::GetContentRegionAvail().x;
+        ImGui::BeginGroup();
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + avail - cw - S(24));
+        ImGui::PushFont(g_fBold); ImGui::TextUnformatted(TR("Idioma do app")); ImGui::PopFont();
+        ImGui::PushStyleColor(ImGuiCol_Text, C_MUTED); ImGui::TextUnformatted(TR("Automático usa português se o Windows estiver em português. Senão, inglês.")); ImGui::PopStyleColor();
+        ImGui::PopTextWrapPos();
+        ImGui::EndGroup();
+        float y1 = ImGui::GetCursorPosY();
+        ImGui::SetCursorPos(ImVec2(ImGui::GetWindowContentRegionMax().x - cw, y0 + (y1 - y0) * 0.5f - S(21)));
+        ImGui::SetNextItemWidth(cw);
+        const char* op[] = { TR("Automático"), "English", "Português" };
+        int cur = g_idioma;
+        if (ImGui::Combo("##lang", &cur, op, 3)) { g_idioma = cur; IniSet(L"app", L"idioma", cur == IDIOMA_EN ? L"en" : cur == IDIOMA_PT ? L"pt" : L"auto"); }
+        ImGui::SetCursorPosY(y1 + S(4));
     }
     EndCard();
     ImGui::Dummy(ImVec2(0, S(8)));
 
     BeginCard("##comp");
     {
-        ImGui::PushFont(g_fBold); TextColored(C_MUTED, I_SETTINGS "  COMPORTAMENTO"); ImGui::PopFont();
+        ImGui::PushFont(g_fBold); TextColored(C_MUTED, TR(I_SETTINGS "  COMPORTAMENTO")); ImGui::PopFont();
         ImGui::Dummy(ImVec2(0, S(4)));
         bool autoUp = IniGet(L"app", L"autoupdate", L"1") == L"1";
-        SettingRow("Atualizar sozinho",
-                   "Quando o Windows atualizar.",
+        SettingRow(TR("Atualizar sozinho"),
+                   TR("Quando o Windows atualizar."),
                    autoUp, true, [](bool on) { IniSet(L"app", L"autoupdate", on ? L"1" : L"0"); }, "##au");
-        SettingRow("Não pausar o RDP do Windows minimizado",
-                   "Só para o mstsc. As janelas do app já não pausam.",
-                   MinimizeFixOn(), true, [](bool on) { SetMinimizeFix(on); Log(on ? "mstsc: minimizado continua desenhando" : "mstsc: comportamento padrão"); }, "##mn");
-        SettingRow("Notificações",
-                   "Avisar quando fechar no X.",
+        SettingRow(TR("Não pausar o RDP do Windows minimizado"),
+                   TR("Só para o mstsc. As janelas do app já não pausam."),
+                   MinimizeFixOn(), true, [](bool on) { SetMinimizeFix(on); Log(on ? TR("mstsc: minimizado continua desenhando") : TR("mstsc: comportamento padrão")); }, "##mn");
+        SettingRow(TR("Notificações"),
+                   TR("Avisar quando fechar no X."),
                    IniGet(L"app", L"avisos", L"1") == L"1", true, [](bool on) { IniSet(L"app", L"avisos", on ? L"1" : L"0"); }, "##av");
     }
     EndCard();
@@ -2052,13 +2077,13 @@ static void PageSettings(const SysStatus& st, bool busy)
 
     BeginCard("##adv");
     {
-        ImGui::PushFont(g_fBold); TextColored(C_MUTED, I_TOOL "  AVANÇADO"); ImGui::PopFont();
+        ImGui::PushFont(g_fBold); TextColored(C_MUTED, TR(I_TOOL "  AVANÇADO")); ImGui::PopFont();
         ImGui::Dummy(ImVec2(0, S(4)));
-        if (Secondary(I_FOLDER "  Abrir pasta de dados")) ShellExecuteW(nullptr, L"open", AppDir().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+        if (Secondary(TR(I_FOLDER "  Abrir pasta de dados"))) ShellExecuteW(nullptr, L"open", AppDir().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
         ImGui::SameLine();
-        if (Danger(I_DELETE "  Desinstalar RDP Wrapper", ImVec2(0, 0), st.Wrapper() && !busy))
-            AskConfirm("Desinstalar o RDP Wrapper?", "Os perfis não vão abrir até instalar de novo.", "Desinstalar", true,
-                       [] { StartTask("Desinstalando", [] { RunPS(PS_UNINSTALL, nullptr, true); }); });
+        if (Danger(TR(I_DELETE "  Desinstalar RDP Wrapper"), ImVec2(0, 0), st.Wrapper() && !busy))
+            AskConfirm(TR("Desinstalar o RDP Wrapper?"), TR("Os perfis não vão abrir até instalar de novo."), TR("Desinstalar"), true,
+                       [] { StartTask(TR("Desinstalando"), [] { RunPS(PS_UNINSTALL, nullptr, true); }); });
     }
     EndCard();
 
@@ -2067,17 +2092,17 @@ static void PageSettings(const SysStatus& st, bool busy)
 static void PageLog()
 {
     float titleY = ImGui::GetCursorPosY();
-    PageHeader("Log", "Tudo que o app fez nesta sessão");
+    PageHeader("Log", TR("Tudo que o app fez nesta sessão"));
     float after = ImGui::GetCursorPosY();
     float bw = S(110);
     ImGui::SetCursorPos(ImVec2(RightAlign(bw * 2 + S(8)), titleY + S(6)));
-    if (Secondary(I_COPY "  Copiar", ImVec2(bw, 0)))
+    if (Secondary(TR(I_COPY "  Copiar"), ImVec2(bw, 0)))
     {
         std::string all; { std::lock_guard<std::mutex> l(g_logMx); for (auto& s : g_log) { all += s; all += "\n"; } }
         ImGui::SetClipboardText(all.c_str());
     }
     ImGui::SameLine(0, S(8));
-    if (Secondary(I_DELETE "  Limpar", ImVec2(bw, 0))) { std::lock_guard<std::mutex> l(g_logMx); g_log.clear(); }
+    if (Secondary(TR(I_DELETE "  Limpar"), ImVec2(bw, 0))) { std::lock_guard<std::mutex> l(g_logMx); g_log.clear(); }
     ImGui::SetCursorPosY(after);
 
     ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32(12, 14, 18, 255));
@@ -2092,7 +2117,7 @@ static void PageLog()
         {
             ImU32 c = C_TEXT;
             if (s.find("ERRO") != std::string::npos) c = C_RED;
-            else if (s.find("AVISO") != std::string::npos || s.find("Aviso") != std::string::npos) c = C_AMBER;
+            else if (s.find("AVISO") != std::string::npos || s.find("Aviso") != std::string::npos || s.find("WARNING") != std::string::npos || s.find("Warning") != std::string::npos) c = C_AMBER;
             else if (s.find("== ") != std::string::npos || s.find("> ") != std::string::npos) c = C_ACCENT2;
             ImGui::PushStyleColor(ImGuiCol_Text, c);
             ImGui::TextUnformatted(s.c_str());
@@ -2132,7 +2157,7 @@ static void UpdateAnimState(const SysStatus& st, bool busy, const std::string& b
     double now = ImGui::GetTime();
     int gen = g_statusGen;
     // girando: sem resultado ainda, ou uma verificacao pedida esta rodando
-    bool checking = !st.valid || (busy && busyText.rfind("Verificando", 0) == 0);
+    bool checking = !st.valid || (busy && busyText.rfind(TR("Verificando"), 0) == 0);
     if (checking) wasChecking = true;
     else
     {
@@ -2187,7 +2212,7 @@ static void DrawUI()
         float baseY = ImGui::GetCursorPosY();
         float step = S(40) + ImGui::GetStyle().ItemSpacing.y;
         struct Nav { const char* icon; const char* label; Page page; };
-        static const Nav rest[] = { { I_PEOPLE, "Perfis", P_PROFILES }, { I_GRID, "Monitoramento", P_MONITOR }, { I_SETTINGS, "Configurações", P_SETTINGS }, { I_LOG, "Log", P_LOG } };
+        const Nav rest[] = { { I_PEOPLE, TR("Perfis"), P_PROFILES }, { I_GRID, TR("Monitoramento"), P_MONITOR }, { I_SETTINGS, TR("Configurações"), P_SETTINGS }, { I_LOG, "Log", P_LOG } };
         if (g_navReady)
         {
             double now = ImGui::GetTime();
@@ -2205,7 +2230,7 @@ static void DrawUI()
         ImU32 sideBg = C_SIDE;
         ImVec2 hp = ImGui::GetCursorScreenPos();
         ImGui::GetWindowDrawList()->AddRectFilled(hp, hp + ImVec2(ImGui::GetContentRegionAvail().x, S(40)), sideBg, S(9));   // tampa o que passa por baixo
-        if (NavItem(I_HOME, "Início", g_page == P_HOME)) g_page = P_HOME;
+        if (NavItem(I_HOME, TR("Início"), g_page == P_HOME)) g_page = P_HOME;
 
         // rodape
         const char* c1 = "Made by higola";
@@ -2394,7 +2419,7 @@ static void HideMain()
     if (!shown && IniGet(L"app", L"avisos", L"1") == L"1")
     {
         shown = true;
-        TrayBalloon(L"EasyRdp Manager", L"Continua rodando. Clique aqui para abrir.");
+        TrayBalloon(L"EasyRdp Manager", TRW(L"Continua rodando. Clique aqui para abrir."));
     }
 }
 
@@ -2407,8 +2432,8 @@ static void QuitAll()
     int open = (int)ViewerPids().size();
     if (open)
     {
-        std::wstring msg = L"Isso fecha o EasyRdp Manager e a janela de " + std::to_wstring(open) + (open == 1 ? L" perfil" : L" perfis") +
-                           L".\n\nO que roda lá dentro (macro) para de ver a tela. As sessões continuam abertas e voltam quando você abrir de novo.\n\nFechar tudo?";
+        std::wstring msg = TRW(L"Isso fecha o EasyRdp Manager e a janela de ") + std::to_wstring(open) + (open == 1 ? TRW(L" perfil") : TRW(L" perfis")) +
+                           TRW(L".\n\nO que roda lá dentro (macro) para de ver a tela. As sessões continuam abertas e voltam quando você abrir de novo.\n\nFechar tudo?");
         if (MessageBoxW(g_hwnd, msg.c_str(), L"EasyRdp Manager", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2 | MB_SETFOREGROUND) != IDYES) return;
         for (auto& p : g_profiles) SignalViewer(p.name, L"_sair");
         // espera fecharem sozinhas (ate 3 s); a que nao fechar e encerrada na forca
@@ -2423,7 +2448,7 @@ static void TrayMenu()
 {
     RefreshProfiles();
     HMENU m = CreatePopupMenu();
-    AppendMenuW(m, MF_STRING, 1, L"Abrir EasyRdp Manager");
+    AppendMenuW(m, MF_STRING, 1, TRW(L"Abrir EasyRdp Manager"));
     SetMenuDefaultItem(m, 1, FALSE);
     std::vector<std::wstring> names;
     bool any = false;
@@ -2433,14 +2458,14 @@ static void TrayMenu()
         if (!any) { AppendMenuW(m, MF_SEPARATOR, 0, nullptr); any = true; }
         HMENU sub = CreatePopupMenu();
         UINT id = 100 + (UINT)names.size() * 2;
-        AppendMenuW(sub, MF_STRING, id, L"Mostrar");
-        AppendMenuW(sub, MF_STRING, id + 1, L"Fechar janela");
+        AppendMenuW(sub, MF_STRING, id, TRW(L"Mostrar"));
+        AppendMenuW(sub, MF_STRING, id + 1, TRW(L"Fechar janela"));
         std::wstring label = L"RDP " + std::to_wstring(p.num) + L"  \u00B7  " + p.name;
         AppendMenuW(m, MF_POPUP, (UINT_PTR)sub, label.c_str());
         names.push_back(p.name);
     }
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(m, MF_STRING, 2, !ViewerPids().empty() ? L"Sair e fechar tudo" : L"Sair");
+    AppendMenuW(m, MF_STRING, 2, !ViewerPids().empty() ? TRW(L"Sair e fechar tudo") : TRW(L"Sair"));
     POINT pt; GetCursorPos(&pt);
     SetForegroundWindow(g_hwnd);
     UINT cmd = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_NONOTIFY, pt.x, pt.y, 0, g_hwnd, nullptr);
@@ -2454,7 +2479,7 @@ static void TrayMenu()
         if (i < names.size())
         {
             if ((cmd - 100) % 2 == 0) SignalViewer(names[i], L"_mostrar");
-            else { SignalViewer(names[i], L"_sair"); Log("Janela fechada: " + W2U(names[i])); g_refreshProfiles = true; }
+            else { SignalViewer(names[i], L"_sair"); Log(TR("Janela fechada: ") + W2U(names[i])); g_refreshProfiles = true; }
         }
     }
 }
@@ -2502,6 +2527,7 @@ static LRESULT WINAPI WndProc(HWND h, UINT m, WPARAM w, LPARAM l)
 
 int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, LPWSTR cmd, int)
 {
+    { std::wstring i = IniGet(L"app", L"idioma", L"auto"); g_idioma = i == L"en" ? IDIOMA_EN : i == L"pt" ? IDIOMA_PT : IDIOMA_AUTO; }
     bool boot = cmd && wcsstr(cmd, L"--boot");     // aberto pela tarefa do Windows: fica so perto do relogio
 #ifdef EASYRDP_DEMO
     if (cmd && wcsstr(cmd, L"--selftest")) return SelfTest();
@@ -2540,9 +2566,13 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, LPWSTR cmd, int)
     if (!CreateDevice(hwnd))
     {
         CleanupDevice();
-        MessageBoxW(nullptr, L"Não consegui iniciar o DirectX 11.", L"EasyRdp Manager", MB_ICONERROR);
+        MessageBoxW(nullptr, TRW(L"Não consegui iniciar o DirectX 11."), L"EasyRdp Manager", MB_ICONERROR);
         return 1;
     }
+#ifdef EASYRDP_DEMO
+    // teste: a janela nasce fora da tela, para nao atrapalhar quem esta usando o PC
+    if (GetEnvironmentVariableW(L"EASYRDP_DEMO_PAGE", nullptr, 0)) { SetWindowPos(hwnd, nullptr, -20000, 0, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE); ShowWindow(hwnd, SW_SHOWNOACTIVATE); } else
+#endif
     if (!boot) { ShowWindow(hwnd, SW_SHOWDEFAULT); UpdateWindow(hwnd); }
 
     IMGUI_CHECKVERSION();
@@ -2555,8 +2585,8 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, LPWSTR cmd, int)
     ImGui_ImplWin32_Init(hwnd);
     ImGui_ImplDX11_Init(g_dev, g_ctx);
 
-    Log("EasyRdp Manager " APP_VERSION " iniciado");
-    if (!ExtractViewer()) Log("Aviso: não consegui preparar o visualizador.");
+    Log(std::string("EasyRdp Manager " APP_VERSION) + TR(" iniciado"));
+    if (!ExtractViewer()) Log(TR("Aviso: não consegui preparar o visualizador."));
     EnableFilePrivileges();
     MigrateOldPasswords();
     RefreshProfiles();
@@ -2567,12 +2597,12 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, LPWSTR cmd, int)
     // depois de instalar/reparar, ou quando abrir Configuracoes.
     QuickCheck();
     SysStatus first; { std::lock_guard<std::mutex> l(g_stMx); first = g_status; }
-    if (!first.Ready() || !first.Compatible()) StartTask("Verificando o PC", [] {
+    if (!first.Ready() || !first.Compatible()) StartTask(TR("Verificando o PC"), [] {
         DoCheck();
         SysStatus s; { std::lock_guard<std::mutex> l(g_stMx); s = g_status; }
         if (s.NeedsUpdate() && IniGet(L"app", L"autoupdate", L"1") == L"1")
         {
-            Log("O Windows atualizou: procurando configuração nova automaticamente");
+            Log(TR("O Windows atualizou: procurando configuração nova automaticamente"));
             RunPS(PS_UPDATE, nullptr, true);
         }
     });

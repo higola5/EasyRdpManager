@@ -127,7 +127,7 @@ static bool SyncStartup(const std::wstring& user, const std::wstring& profilePat
         if (!WriteLink(dir + L"\\" + LNK_PREFIX + std::to_wstring(i++) + L" " + nm + L".lnk", p)) ok = false;
     }
     if (ok) IniSet(L"perfil." + Lower(user), L"progok", L"1");
-    else Log("ERRO: não consegui salvar os programas de " + W2U(user));
+    else Log(TR("ERRO: não consegui salvar os programas de ") + W2U(user));
     return ok;
 }
 

@@ -3,6 +3,7 @@
 // desenhada e programas que leem a tela (macros) continuam funcionando.
 // Uso: RdpViewer.exe --user NOME [--res 1920x1080] [--som 0|1]
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -34,6 +35,38 @@ class RdpControl : AxHost
 {
     // MsRdpClient9NotSafeForScripting
     public RdpControl() : base("8B918B82-7985-4C24-89DF-C33AD2BBFBCD") { }
+}
+
+// Textos: escritos em portugues no codigo; em ingles quando o Manager abre com --idioma en (padrao).
+static class Txt
+{
+    public static bool Pt = false;
+    static readonly Dictionary<string, string> En = new Dictionary<string, string>
+    {
+        { "EasyRdp - senha", "EasyRdp - password" },
+        { "Senha da conta ", "Password for account " },
+        { "Lembrar a senha neste PC (fica criptografada)", "Remember password on this PC (encrypted)" },
+        { "Conectar", "Connect" },
+        { "Cancelar", "Cancel" },
+        { "Esconder (continua rodando)", "Hide (keeps running)" },
+        { "Reconectar", "Reconnect" },
+        { "Sair de vez", "Quit for real" },
+        { "Mostrar ", "Show " },
+        { "Esconder", "Hide" },
+        { "Ja esta conectado.", "Already connected." },
+        { "Sem senha - clique em Reconectar.", "No password - click Reconnect." },
+        { "Conectando...", "Connecting..." },
+        { "Conectado", "Connected" },
+        { "Conectado (escondido)", "Connected (hidden)" },
+        { "Conectado - pode usar Esconder", "Connected - you can use Hide" },
+        { "Senha errada.\n", "Wrong password.\n" },
+        { "Conexao caiu - tentando de novo em ", "Connection lost - trying again in " },
+        { "Continua rodando. Clique duas vezes aqui para mostrar.", "Still running. Double-click here to show it." },
+        { "Sair de vez desconecta ", "Quitting disconnects " },
+        { " e o que le a tela la dentro (macro) PARA.\n\nSe so quer tirar da frente, use \"Esconder\".\n\nSair mesmo assim?", " and anything reading the screen inside (macro) STOPS.\n\nIf you just want it out of the way, use \"Hide\".\n\nQuit anyway?" },
+        { "Abra os perfis pelo EasyRdpManager.", "Open your profiles from EasyRdpManager." }
+    };
+    public static string T(string s) { string e; return !Pt && En.TryGetValue(s, out e) ? e : s; }
 }
 
 static class Config
@@ -81,19 +114,19 @@ class PedirSenha : Form
 
     public PedirSenha(string aviso)
     {
-        Text = "EasyRdp - senha";
+        Text = Txt.T("EasyRdp - senha");
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false; MinimizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new Size(360, 150);
         Font = new Font("Segoe UI", 9.5f);
 
-        var l = new Label { Text = (aviso ?? "") + "Senha da conta " + Config.User + ":", Location = new Point(14, 12), Size = new Size(332, 40) };
+        var l = new Label { Text = (aviso ?? "") + Txt.T("Senha da conta ") + Config.User + ":", Location = new Point(14, 12), Size = new Size(332, 40) };
         Caixa.Location = new Point(14, 54); Caixa.Width = 332; Caixa.UseSystemPasswordChar = true;
-        Lembrar.Text = "Lembrar a senha neste PC (fica criptografada)";
+        Lembrar.Text = Txt.T("Lembrar a senha neste PC (fica criptografada)");
         Lembrar.Location = new Point(14, 84); Lembrar.AutoSize = true; Lembrar.Checked = true;
-        var ok = new Button { Text = "Conectar", DialogResult = DialogResult.OK, Location = new Point(176, 112), Width = 82 };
-        var cancel = new Button { Text = "Cancelar", DialogResult = DialogResult.Cancel, Location = new Point(264, 112), Width = 82 };
+        var ok = new Button { Text = Txt.T("Conectar"), DialogResult = DialogResult.OK, Location = new Point(176, 112), Width = 82 };
+        var cancel = new Button { Text = Txt.T("Cancelar"), DialogResult = DialogResult.Cancel, Location = new Point(264, 112), Width = 82 };
         AcceptButton = ok; CancelButton = cancel;
         Controls.AddRange(new Control[] { l, Caixa, Lembrar, ok, cancel });
     }
@@ -177,9 +210,9 @@ class Janela : Form
         try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
 
         var topo = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 44, Padding = new Padding(8, 7, 8, 0), BackColor = Color.FromArgb(23, 26, 33) };
-        var bEsconder = Botao("Esconder (continua rodando)", Color.FromArgb(79, 140, 255));
-        var bReconectar = Botao("Reconectar", Color.FromArgb(44, 48, 58));
-        var bSair = Botao("Sair de vez", Color.FromArgb(58, 34, 38));
+        var bEsconder = Botao(Txt.T("Esconder (continua rodando)"), Color.FromArgb(79, 140, 255));
+        var bReconectar = Botao(Txt.T("Reconectar"), Color.FromArgb(44, 48, 58));
+        var bSair = Botao(Txt.T("Sair de vez"), Color.FromArgb(58, 34, 38));
         bSair.ForeColor = Color.FromArgb(255, 140, 140);
         bEsconder.Click += delegate { Esconder(); };
         bReconectar.Click += delegate { Conectar(); };
@@ -193,10 +226,10 @@ class Janela : Form
         rdp.BringToFront();
 
         var menu = new ContextMenuStrip();
-        menu.Items.Add("Mostrar " + Config.User, null, delegate { Mostrar(); });
-        menu.Items.Add("Esconder", null, delegate { Esconder(); });
+        menu.Items.Add(Txt.T("Mostrar ") + Config.User, null, delegate { Mostrar(); });
+        menu.Items.Add(Txt.T("Esconder"), null, delegate { Esconder(); });
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Sair de vez", null, delegate { SairDeVez(); });
+        menu.Items.Add(Txt.T("Sair de vez"), null, delegate { SairDeVez(); });
         bandeja.Icon = Icon ?? SystemIcons.Application;
         bandeja.Text = Texto63("EasyRdp - " + Config.User);
         bandeja.ContextMenuStrip = menu;
@@ -324,10 +357,10 @@ class Janela : Form
     void Conectar(string aviso)
     {
         reconectarEm = DateTime.MaxValue;
-        if (Estado() != 0) { Status("Ja esta conectado."); return; }
+        if (Estado() != 0) { Status(Txt.T("Ja esta conectado.")); return; }
         if (senha == null || aviso != null)
         {
-            if (!ObterSenha(aviso)) { Status("Sem senha - clique em Reconectar."); return; }
+            if (!ObterSenha(aviso)) { Status(Txt.T("Sem senha - clique em Reconectar.")); return; }
         }
 
         dynamic o = rdp.GetOcx();
@@ -360,7 +393,7 @@ class Janela : Form
 
         jaLogou = false;
         inicioConexao = DateTime.Now;
-        Status("Conectando...");
+        Status(Txt.T("Conectando..."));
         o.Connect();
     }
 
@@ -378,12 +411,12 @@ class Janela : Form
     void Verificar()
     {
         int e = Estado();
-        if (e == 1 && ultimoEstado != 1) { conectouEm = DateTime.Now; Status("Conectado"); }
+        if (e == 1 && ultimoEstado != 1) { conectouEm = DateTime.Now; Status(Txt.T("Conectado")); }
         if (e == 1 && !jaLogou && (DateTime.Now - conectouEm).TotalSeconds > 12)
         {
             jaLogou = true;
             if (lembrar) Tentar(() => Senha.Salvar(senha)); else Senha.Apagar();
-            Status(escondida ? "Conectado (escondido)" : "Conectado - pode usar Esconder");
+            Status(escondida ? Txt.T("Conectado (escondido)") : Txt.T("Conectado - pode usar Esconder"));
         }
         if (e == 0 && ultimoEstado != 0 && !saindo)
         {
@@ -392,12 +425,12 @@ class Janela : Form
             {
                 senha = null;
                 ultimoEstado = 0;
-                Conectar("Senha errada.\n");
+                Conectar(Txt.T("Senha errada.\n"));
                 return;
             }
             falhas = jaLogou ? 1 : falhas + 1;
             int espera = Math.Min(30, 5 * falhas);
-            Status("Conexao caiu - tentando de novo em " + espera + "s...");
+            Status(Txt.T("Conexao caiu - tentando de novo em ") + espera + "s...");
             reconectarEm = DateTime.Now.AddSeconds(espera);
         }
         if (e == 0 && DateTime.Now >= reconectarEm && !saindo) Conectar();
@@ -488,11 +521,11 @@ class Janela : Form
         if (minimizada) minimizada = false; else TirarDaTela();
         if (barra != null) Tentar(() => barra.DeleteTab(Handle));
         escondida = true;
-        Status("Conectado (escondido)");
+        Status(Txt.T("Conectado (escondido)"));
         if (!avisouBandeja)
         {
             avisouBandeja = true;
-            Avisar((numero > 0 ? "RDP " + numero + " \u00B7 " : "") + Config.User, "Continua rodando. Clique duas vezes aqui para mostrar.");
+            Avisar((numero > 0 ? "RDP " + numero + " \u00B7 " : "") + Config.User, Txt.T("Continua rodando. Clique duas vezes aqui para mostrar."));
         }
     }
 
@@ -504,7 +537,7 @@ class Janela : Form
             VoltarPraTela();
             if (barra != null) Tentar(() => barra.AddTab(Handle));
             escondida = false;
-            if (Estado() == 1) Status("Conectado");
+            if (Estado() == 1) Status(Txt.T("Conectado"));
         }
         Activate();
     }
@@ -516,7 +549,7 @@ class Janela : Form
         if (perguntar)
         {
         if (escondida || minimizada) Mostrar();
-        var r = MessageBox.Show(this, "Sair de vez desconecta " + Config.User + " e o que le a tela la dentro (macro) PARA.\n\nSe so quer tirar da frente, use \"Esconder\".\n\nSair mesmo assim?",
+        var r = MessageBox.Show(this, Txt.T("Sair de vez desconecta ") + Config.User + Txt.T(" e o que le a tela la dentro (macro) PARA.\n\nSe so quer tirar da frente, use \"Esconder\".\n\nSair mesmo assim?"),
             "EasyRdp", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
         if (r != DialogResult.Yes) return;
         }
@@ -628,6 +661,7 @@ static class Programa
             if (args[i] == "--user") Config.User = args[i + 1];
             else if (args[i] == "--som") Config.Som = args[i + 1] == "1";
             else if (args[i] == "--leve") Config.Leve = args[i + 1] == "1";
+            else if (args[i] == "--idioma") Txt.Pt = args[i + 1] == "pt";
             else if (args[i] == "--escondido") Config.Escondido = args[i + 1] == "1";
             else if (args[i] == "--res")
             {
@@ -638,7 +672,7 @@ static class Programa
         }
         if (Config.User.Length == 0)
         {
-            MessageBox.Show("Abra os perfis pelo EasyRdpManager.", "EasyRdp");
+            MessageBox.Show(Txt.T("Abra os perfis pelo EasyRdpManager."), "EasyRdp");
             return 1;
         }
 

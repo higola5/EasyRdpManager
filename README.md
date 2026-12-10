@@ -2,7 +2,7 @@
 
 Run extra Windows profiles on your own PC, side by side, through local RDP. No manual setup.
 
-> The app itself is in Brazilian Portuguese for now.
+> The app is in English, and switches to Portuguese by itself if your Windows is in Portuguese. You can change it in **Settings**.
 
 ## Why this exists
 
@@ -29,8 +29,8 @@ That's the whole story. There's no big plan behind it. It was made for Bee Swarm
 
 1. Download `EasyRdpManager.exe` from **Releases**
 2. Open it (it asks for administrator)
-3. Click **Instalar tudo** (install everything) and wait
-4. Go to **Perfis** (profiles), click **Novo perfil** (new profile), then **Abrir** (open)
+3. Click **Install everything** and wait
+4. Go to **Profiles**, click **New profile**, then **Open**
 
 The X button only hides the app. To really close it, right-click its icon near the clock.
 
@@ -57,6 +57,10 @@ You need MinGW-w64 (`g++` and `windres` in your PATH).
 ```
 
 The app ends up in `dist\EasyRdpManager.exe`.
+
+Some code, comments and file names are in Portuguese, because this was made by a Brazilian, with help from an AI assistant.
+
+What changed in each version: [CHANGELOG.md](CHANGELOG.md)
 
 ## Credits
 

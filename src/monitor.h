@@ -21,7 +21,7 @@ static void FindViewerWindows()
         DWORD pid = 0; GetWindowThreadProcessId(h, &pid);
         if (!((Ctx*)l)->pids->count(pid) || !IsWindowVisible(h)) return TRUE;
         wchar_t t[128] = L""; GetWindowTextW(h, t, 128);
-        std::wstring s = t; size_t p = s.find(L"·  ");      // "RDP 1  ·  Nome" ou so "Nome"
+        std::wstring s = t; size_t p = s.find(L"·  ");      // "RDP 1  ·  Nome" ou so TR("Nome")
         if (p != std::wstring::npos) s = s.substr(p + 3);
         for (auto& pr : g_profiles) if (Lower(pr.name) == Lower(s)) g_viewWnd[Lower(s)] = h;
         return TRUE;
@@ -127,7 +127,7 @@ static void MonitorTile(Profile& p, ImVec2 size, const SysStatus& st)
         if (roomy)
         {
             ImGui::SetCursorScreenPos(ImVec2(c.x - S(55), c.y + S(14)));
-            if (Secondary(I_PLAY "  Abrir", ImVec2(S(110), 0), canOpen && !p.viewerOpen)) OpenOrAsk(p);
+            if (Secondary(TR(I_PLAY "  Abrir"), ImVec2(S(110), 0), canOpen && !p.viewerOpen)) OpenOrAsk(p);
         }
     }
     dl->AddRect(a, b, hov ? Alpha(C_ACCENT, 170) : C_BORDER, S(10));
@@ -160,7 +160,7 @@ static void PageMonitor(const SysStatus& st)
     FindViewerWindows();
     if (g_telao && ImGui::IsKeyPressed(ImGuiKey_Escape)) SetTelao(false);
     float titleY = ImGui::GetCursorPosY();
-    PageHeader("Monitoramento", "");
+    PageHeader(TR("Monitoramento"), "");
     float after = ImGui::GetCursorPosY();
 
     int n = (int)g_profiles.size(), closed = 0;
@@ -169,13 +169,13 @@ static void PageMonitor(const SysStatus& st)
     ImGui::SetCursorPos(ImVec2(RightAlign(w2 + (closed ? w1 + S(10) : 0)), titleY + S(2)));
     if (closed)
     {
-        if (Primary(I_PLAY "  Abrir todos", ImVec2(w1, 0), st.Ready() && g_openQueue.empty())) QueueOpenAll(false);
+        if (Primary(TR(I_PLAY "  Abrir todos"), ImVec2(w1, 0), st.Ready() && g_openQueue.empty())) QueueOpenAll(false);
         ImGui::SameLine(0, S(10)); ImGui::SetCursorPosY(titleY + S(2));
     }
-    if (Secondary(g_telao ? I_CLOSE "  Voltar" : I_FULL "  Tela cheia", ImVec2(w2, 0), n > 0)) SetTelao(!g_telao);
+    if (Secondary(g_telao ? TR(I_CLOSE "  Voltar") : TR(I_FULL "  Tela cheia"), ImVec2(w2, 0), n > 0)) SetTelao(!g_telao);
     ImGui::SetCursorPosY(after);
 
-    if (!n) { TextColored(C_MUTED, "Nenhum perfil ainda. Crie um em Perfis."); return; }
+    if (!n) { TextColored(C_MUTED, TR("Nenhum perfil ainda. Crie um em Perfis.")); return; }
 
     // escolhe quantas colunas deixam as telas maiores cabendo tudo; se ficar pequeno demais, rola a pagina
     ImVec2 av = ImGui::GetContentRegionAvail();

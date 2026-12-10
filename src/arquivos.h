@@ -125,6 +125,6 @@ static std::string GbText(ULONGLONG b)
     if (g >= 100) snprintf(s, sizeof s, "%.0f GB", g);
     else if (g >= 1) snprintf(s, sizeof s, "%.1f GB", g);
     else snprintf(s, sizeof s, "%.0f MB", b / 1048576.0);
-    for (char* c = s; *c; c++) if (*c == '.') *c = ',';
+    if (IsPt()) for (char* c = s; *c; c++) if (*c == '.') *c = ',';
     return s;
 }
