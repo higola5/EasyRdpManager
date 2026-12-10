@@ -35,7 +35,7 @@
 
 #include "scripts.h"
 
-#define APP_VERSION "4.0.1"
+#define APP_VERSION "1.0.1"
 #define OPT_VER L"2"   // sobe quando os ajustes do modo leve mudam (reaplica nos perfis)
 
 // ---------------------------------------------------------------- icones (Segoe Fluent Icons / MDL2)
