@@ -8,24 +8,56 @@ $ProgressPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $inst = Join-Path $env:ProgramFiles 'RDP Wrapper'
+# listas da comunidade com a configuracao de cada versao do termsrv.dll; cada uma tem uma copia no jsDelivr,
+# para quando o raw.githubusercontent.com estiver fora do ar ou bloqueado (DNS, proxy, antivirus)
 $iniSources = @(
-  'https://raw.githubusercontent.com/sebaxakerhtc/rdpwrap.ini/master/rdpwrap.ini',
-  'https://raw.githubusercontent.com/affinityv/INI-RDPWRAP/master/rdpwrap.ini'
+  @('https://raw.githubusercontent.com/sebaxakerhtc/rdpwrap.ini/master/rdpwrap.ini', 'https://cdn.jsdelivr.net/gh/sebaxakerhtc/rdpwrap.ini@master/rdpwrap.ini'),
+  @('https://raw.githubusercontent.com/affinityv/INI-RDPWRAP/master/rdpwrap.ini', 'https://cdn.jsdelivr.net/gh/affinityv/INI-RDPWRAP@master/rdpwrap.ini'),
+  @('https://raw.githubusercontent.com/asmtron/rdpwrap/master/res/rdpwrap.ini', 'https://cdn.jsdelivr.net/gh/asmtron/rdpwrap@master/res/rdpwrap.ini')
 )
 function Say($m) { [Console]::Out.WriteLine([string]$m); [Console]::Out.Flush() }
 function TsVer { (Get-Item "$env:WINDIR\System32\termsrv.dll").VersionInfo.FileVersionRaw.ToString() }
 function RdpPort { [int](Get-ItemProperty 'HKLM:\System\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp').PortNumber }
-function IniSupports($file, $v) { (Test-Path $file) -and (Select-String -Path $file -SimpleMatch "[$v]" -Quiet) }
+# a secao tem que ser exatamente [versao], numa linha so
+function HasSection($text, $v) { [bool]($text -match ('(?m)^[ \t]*\[' + [regex]::Escape($v) + '\][ \t]*\r?$')) }
+function IniSupports($file, $v) { (Test-Path $file) -and (HasSection ([IO.File]::ReadAllText($file)) $v) }
+# texto de uma lista, ou $null: tenta o GitHub e a copia, duas vezes cada, e recusa o que nao for a lista (pagina de erro, login do Wi-Fi)
+function Get-IniText($urls) {
+  foreach ($u in $urls) {
+    for ($i = 0; $i -lt 2; $i++) {
+      try {
+        $r = Invoke-WebRequest $u -UseBasicParsing -TimeoutSec 20 -Headers @{ 'User-Agent' = 'EasyRdpManager' }
+        $c = if ($r.Content -is [byte[]]) { [Text.Encoding]::UTF8.GetString($r.Content) } else { [string]$r.Content }
+        if ($c.Contains('[Main]') -and $c.Contains('[SLPolicy]')) { $script:iniUrl = $u; return $c }
+        Say "Resposta estranha de $u (nao parece a lista)"; break
+      } catch { Say "Falha ao baixar $u : $($_.Exception.Message)"; Start-Sleep -Milliseconds 800 }
+    }
+  }
+  return $null
+}
+# Status: 1 = achou, 0 = nenhuma lista tem essa versao, x = nao conseguiu baixar nenhuma lista
+function Find-Ini($v) {
+  $got = 0
+  foreach ($s in $iniSources) {
+    $c = Get-IniText $s
+    if ($null -eq $c) { continue }
+    $got++
+    if (HasSection $c $v) { return @{ Status = '1'; Text = $c; Url = $script:iniUrl } }
+    Say "Ainda sem suporte a $v em: $($s[0])"
+  }
+  if ($got) { return @{ Status = '0' } } else { return @{ Status = 'x' } }
+}
 function Get-BestIni($dir) {
   $v = TsVer
-  foreach ($u in $iniSources) {
-    $f = Join-Path $dir ('ini_' + [Math]::Abs($u.GetHashCode()) + '.ini')
-    try {
-      Invoke-WebRequest $u -OutFile $f -UseBasicParsing -Headers @{ 'User-Agent' = 'EasyRdpManager' }
-      if (IniSupports $f $v) { Say "Configuracao com suporte a $v encontrada em: $u"; return $f }
-      Say "Ainda sem suporte a $v em: $u"
-    } catch { Say "Falha ao baixar $u : $($_.Exception.Message)" }
+  Say "Procurando a configuracao para a versao do RDP $v"
+  $r = Find-Ini $v
+  if ($r.Status -eq '1') {
+    $f = Join-Path $dir 'rdpwrap.ini'
+    [IO.File]::WriteAllText($f, $r.Text, (New-Object Text.UTF8Encoding $false))
+    Say "Configuracao com suporte a $v encontrada em: $($r.Url)"; return $f
   }
+  if ($r.Status -eq 'x') { Say 'ERRO: nao consegui baixar nenhuma lista de configuracao. Confira a internet (ou antivirus/proxy bloqueando o GitHub) e tente de novo.' }
+  else { Say 'AVISO: ainda nao saiu configuracao para essa versao do Windows. Tente "Procurar atualizacao" em alguns dias.' }
   return $null
 }
 function Stop-TS {
@@ -67,16 +99,7 @@ Say "wrapper=$([int](($dll -like '*rdpwrap.dll') -and (Test-Path "$inst\rdpwrap.
 $local = IniSupports "$inst\rdpwrap.ini" $t
 Say "inisupport=$([int]$local)"
 # a configuracao instalada nao conhece essa versao (ou ainda nao instalou): confere se ja existe no GitHub
-if (-not $local -and $t) {
-  $on = 'x'
-  foreach ($u in $iniSources) {
-    try {
-      $c = [string](Invoke-WebRequest $u -UseBasicParsing -TimeoutSec 15 -Headers @{ 'User-Agent' = 'EasyRdpManager' }).Content
-      if ($c.Contains("[$t]")) { $on = '1'; break } elseif ($c.Length -gt 1000) { $on = '0' }
-    } catch {}
-  }
-  Say "online=$on"
-}
+if (-not $local -and $t) { Say "online=$((Find-Ini $t).Status)" }
 Say "service=$((Get-Service TermService).Status)"
 $port = RdpPort; Say "port=$port"
 Say "listen=$([int]([bool](Get-NetTCPConnection -LocalPort $port -State Listen)))"
@@ -117,7 +140,6 @@ try {
   else {
     $f = Get-BestIni $tmp
     if ($f) { Stop-TS; Copy-Item $f "$inst\rdpwrap.ini" -Force; Start-TS; Say 'Configuracao atualizada.' }
-    else { Say 'AVISO: ainda nao saiu configuracao para essa versao do Windows. Tente "Procurar atualizacao" em alguns dias.' }
   }
 
   Say '== Ligando a Area de Trabalho Remota (com login seguro NLA)'
@@ -146,7 +168,6 @@ try {
   Say 'Sua versao nao esta na configuracao atual. Procurando no GitHub...'
   $f = Get-BestIni $tmp
   if ($f) { Stop-TS; Copy-Item $f "$inst\rdpwrap.ini" -Force; Start-TS; Say '== ATUALIZADO' }
-  else { Say 'AVISO: ainda nao saiu configuracao para essa versao. Tente de novo em alguns dias.' }
 } catch { Say "ERRO: $($_.Exception.Message)" }
 finally { Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue }
 )PS";

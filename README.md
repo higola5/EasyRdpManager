@@ -75,7 +75,7 @@ What changed in each version: [CHANGELOG.md](CHANGELOG.md)
 ## Credits
 
 - [RDP Wrapper](https://github.com/stascorp/rdpwrap) by Stas'M
-- RDP Wrapper configs by [sebaxakerhtc](https://github.com/sebaxakerhtc/rdpwrap.ini) and [affinityv](https://github.com/affinityv/INI-RDPWRAP)
+- RDP Wrapper configs by [sebaxakerhtc](https://github.com/sebaxakerhtc/rdpwrap.ini), [affinityv](https://github.com/affinityv/INI-RDPWRAP) and [asmtron](https://github.com/asmtron/rdpwrap)
 - [Dear ImGui](https://github.com/ocornut/imgui)
 
 Made by higola. Not affiliated with Roblox, Bee Swarm Simulator or Microsoft.

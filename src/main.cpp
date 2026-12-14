@@ -35,7 +35,7 @@
 
 #include "scripts.h"
 
-#define APP_VERSION "1.0.1"
+#define APP_VERSION "1.0.2"
 #define OPT_VER L"2"   // sobe quando os ajustes do modo leve mudam (reaplica nos perfis)
 
 // ---------------------------------------------------------------- icones (Segoe Fluent Icons / MDL2)
@@ -1477,6 +1477,7 @@ static void PageHome(const SysStatus& st, bool busy, const std::string& busyText
         bool checkingHero = !st.valid || !g_allRevealed;
         if (checkingHero) { col = C_ACCENT; icon = ""; title = TR("Verificando..."); desc = ""; }
         else if (!st.Compatible()) { col = C_RED; icon = I_CLOSE; title = TR("Não funciona neste Windows"); desc = nullptr; }
+        else if ((!st.Wrapper() || st.NeedsUpdate()) && st.Get("online") == "x") { col = C_AMBER; icon = I_WARN; title = TR("Não consegui acessar o GitHub"); desc = TR("Confira a internet e tente de novo. Antivírus, proxy ou VPN podem bloquear."); }
         else if (!st.Wrapper() && st.Get("online") == "0") { col = C_AMBER; icon = I_WARN; title = TR("Seu Windows ainda não tem suporte"); desc = TR("Tente de novo em alguns dias."); }
         else if (!st.Wrapper()) { col = C_AMBER; icon = I_DOWNLOAD; title = TR("Falta instalar"); desc = TR("Clique em Instalar."); }
         else if (st.NeedsUpdate() && st.Get("online") == "0") { col = C_AMBER; icon = I_WARN; title = TR("Esperando suporte"); desc = TR("O Windows atualizou. Tente de novo em alguns dias."); }
@@ -1498,6 +1499,12 @@ static void PageHome(const SysStatus& st, bool busy, const std::string& busyText
         ImGui::PushFont(g_fTitle); ImGui::TextUnformatted(title); ImGui::PopFont();
         std::string why = st.Incompat();
         TextWrappedColored(C_MUTED, desc ? desc : why.c_str());
+        // a versao que importa e a do termsrv.dll, nao o build do Windows: mostra as duas para nao confundir
+        if (!checkingHero && !st.Get("termsrv").empty())
+        {
+            std::string ver = std::string(TR("Versão do RDP procurada: ")) + st.Get("termsrv") + "   \xC2\xB7   Windows " + st.Get("build");
+            ImGui::PushFont(g_fMono); TextColored(Alpha(C_MUTED, 200), ver.c_str()); ImGui::PopFont();
+        }
         ImGui::Dummy(ImVec2(0, S(6)));
         if (checkingHero) { }
         else if (busy)
