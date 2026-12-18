@@ -35,7 +35,7 @@
 
 #include "scripts.h"
 
-#define APP_VERSION "1.0.2"
+#define APP_VERSION "1.0.3"
 #define OPT_VER L"2"   // sobe quando os ajustes do modo leve mudam (reaplica nos perfis)
 
 // ---------------------------------------------------------------- icones (Segoe Fluent Icons / MDL2)
@@ -169,50 +169,39 @@ static void ForgetPassword(const std::wstring& user) { DeleteFileW(PwFile(user).
 // ---------------------------------------------------------------- PowerShell
 #include "arquivos.h"
 
-static std::string Base64(const unsigned char* d, size_t n)
+// Roda um script do PowerShell. Cada linha de saida vai para o log (se toLog) e para *out.
+// O script vai pela entrada padrao (texto UTF-8), nao pela linha de comando: ela tem limite de 32 mil letras.
+static int RunPSRaw(const std::string& in, std::string* out, bool toLog)
 {
-    static const char* t = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    std::string o; o.reserve((n + 2) / 3 * 4);
-    for (size_t i = 0; i < n; i += 3)
-    {
-        unsigned v = d[i] << 16 | (i + 1 < n ? d[i + 1] << 8 : 0) | (i + 2 < n ? d[i + 2] : 0);
-        o += t[(v >> 18) & 63]; o += t[(v >> 12) & 63];
-        o += i + 1 < n ? t[(v >> 6) & 63] : '=';
-        o += i + 2 < n ? t[v & 63] : '=';
-    }
-    return o;
-}
-
-// Roda PS_COMMON + body. Cada linha de saida vai para o log (se toLog) e para *out.
-static int RunPS(const std::string& body, std::string* out, bool toLog)
-{
-#ifdef EASYRDP_DEMO
-    if (toLog) Log(TR("(teste: nada foi executado)"));
-    return 0;
-#endif
-    std::string script = "& {\n" + TRScript(std::string(PS_COMMON) + "\n" + body) + "\n} 2>&1 | ForEach-Object { [Console]::Out.WriteLine([string]$_) }";
-    std::wstring ws = U2W(script);
-    std::string b64 = Base64((const unsigned char*)ws.data(), ws.size() * 2);
-
     wchar_t sys[MAX_PATH]; GetSystemDirectoryW(sys, MAX_PATH);
-    std::wstring cmd = L"\"" + std::wstring(sys) + L"\\WindowsPowerShell\\v1.0\\powershell.exe\" -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand " + U2W(b64);
+    std::wstring cmd = L"\"" + std::wstring(sys) + L"\\WindowsPowerShell\\v1.0\\powershell.exe\" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "
+        L"\"[Console]::InputEncoding = New-Object Text.UTF8Encoding $false; & ([scriptblock]::Create([Console]::In.ReadToEnd()))\"";
 
     SECURITY_ATTRIBUTES sa{ sizeof(sa), nullptr, TRUE };
-    HANDLE rd, wr;
+    HANDLE rd, wr, inRd, inWr;
     if (!CreatePipe(&rd, &wr, &sa, 0)) return -1;
+    if (!CreatePipe(&inRd, &inWr, &sa, (DWORD)in.size() + 4096)) { CloseHandle(rd); CloseHandle(wr); return -1; }
     SetHandleInformation(rd, HANDLE_FLAG_INHERIT, 0);
+    SetHandleInformation(inWr, HANDLE_FLAG_INHERIT, 0);
     STARTUPINFOW si{ sizeof(si) };
     si.dwFlags = STARTF_USESTDHANDLES;
-    si.hStdOutput = wr; si.hStdError = wr; si.hStdInput = nullptr;
+    si.hStdOutput = wr; si.hStdError = wr; si.hStdInput = inRd;
     PROCESS_INFORMATION pi{};
     std::vector<wchar_t> buf(cmd.begin(), cmd.end()); buf.push_back(0);
     if (!CreateProcessW(nullptr, buf.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi))
     {
-        CloseHandle(rd); CloseHandle(wr);
+        CloseHandle(rd); CloseHandle(wr); CloseHandle(inRd); CloseHandle(inWr);
         if (toLog) Log(TR("ERRO: não consegui abrir o PowerShell"));
         return -1;
     }
-    CloseHandle(wr);
+    CloseHandle(wr); CloseHandle(inRd);
+    // manda o script numa thread: se o pipe encher, a leitura da saida continua aqui
+    std::thread([inWr, in] {
+        DWORD w = 0; size_t off = 0;
+        while (off < in.size() && WriteFile(inWr, in.data() + off, (DWORD)(in.size() - off), &w, nullptr) && w) off += w;
+        WriteFile(inWr, "\r\n", 2, &w, nullptr);
+        CloseHandle(inWr);
+    }).detach();
     std::string pending;
     char chunk[4096]; DWORD n;
     auto flushLine = [&](std::string line) {
@@ -234,6 +223,16 @@ static int RunPS(const std::string& body, std::string* out, bool toLog)
     return (int)code;
 }
 
+// Roda PS_COMMON + body (como admin, pelo app).
+static int RunPS(const std::string& body, std::string* out, bool toLog)
+{
+#ifdef EASYRDP_DEMO
+    if (toLog) Log(TR("(teste: nada foi executado)"));
+    return 0;
+#endif
+    return RunPSRaw("& {\n" + TRScript(std::string(PS_COMMON) + "\n" + body) + "\n} 2>&1 | ForEach-Object { [Console]::Out.WriteLine([string]$_) }", out, toLog);
+}
+
 // ---------------------------------------------------------------- estado do sistema
 struct SysStatus
 {
@@ -244,7 +243,8 @@ struct SysStatus
     bool Wrapper() const { return On("wrapper"); }
     bool Supported() const { return On("inisupport"); }
     bool Running() const { return Get("service") == "Running"; }
-    bool Ready() const { return valid && Wrapper() && Supported() && Running() && On("listen") && On("rdpon"); }
+    bool Patched() const { return Get("patch") != "0"; }   // "" = nao deu para conferir
+    bool Ready() const { return valid && Wrapper() && Supported() && Running() && Patched() && On("listen") && On("rdpon"); }
     bool NeedsUpdate() const { return valid && Wrapper() && !Supported(); }
     int Build() const { return atoi(Get("build").c_str()); }
     // motivo de o Windows nao conseguir rodar o RDP Wrapper ("" = compativel)
@@ -344,6 +344,9 @@ static void QuickCheck()
         std::string c(GetFileSize(f, nullptr), '\0');
         DWORD rd = 0; ReadFile(f, c.data(), (DWORD)c.size(), &rd, nullptr); CloseHandle(f);
         sup = !ver.empty() && c.find("[" + ver + "]") != std::string::npos;
+        // so LF: o RDP Wrapper nao le o arquivo e fica sem efeito (a verificacao completa confere na memoria)
+        size_t nl = c.find('\n');
+        if (sup && nl != std::string::npos && (nl == 0 || c[nl - 1] != '\r')) s.kv["patch"] = "0";
     }
     s.kv["inisupport"] = sup ? "1" : "0";
 
@@ -1482,6 +1485,7 @@ static void PageHome(const SysStatus& st, bool busy, const std::string& busyText
         else if (!st.Wrapper()) { col = C_AMBER; icon = I_DOWNLOAD; title = TR("Falta instalar"); desc = TR("Clique em Instalar."); }
         else if (st.NeedsUpdate() && st.Get("online") == "0") { col = C_AMBER; icon = I_WARN; title = TR("Esperando suporte"); desc = TR("O Windows atualizou. Tente de novo em alguns dias."); }
         else if (st.NeedsUpdate()) { col = C_AMBER; icon = I_WARN; title = TR("O Windows atualizou"); desc = TR("Clique em Atualizar."); }
+        else if (!st.Patched()) { col = C_AMBER; icon = I_TOOL; title = TR("O RDP Wrapper não está ativo"); desc = TR("Clique em Reparar. Não precisa reiniciar o PC."); }
         else if (!st.Ready()) { col = C_AMBER; icon = I_TOOL; title = TR("Algo está desligado"); desc = TR("Clique em Reparar."); }
         else { col = C_GREEN; icon = I_CHECK; title = TR("Tudo pronto"); desc = TR("Vá em Perfis para abrir."); }
 
@@ -2610,6 +2614,11 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, LPWSTR cmd, int)
         if (s.NeedsUpdate() && IniGet(L"app", L"autoupdate", L"1") == L"1")
         {
             Log(TR("O Windows atualizou: procurando configuração nova automaticamente"));
+            RunPS(PS_UPDATE, nullptr, true);
+        }
+        else if (s.valid && s.Wrapper() && s.Supported() && !s.Patched() && IniGet(L"app", L"autoupdate", L"1") == L"1")
+        {
+            Log(TR("O RDP Wrapper não está ativo: consertando automaticamente"));
             RunPS(PS_UPDATE, nullptr, true);
         }
     });

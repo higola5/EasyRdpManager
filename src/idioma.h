@@ -94,6 +94,9 @@ static const struct { const char* pt; const char* en; } TEXTOS[] = {
     { "O Windows atualizou", "Windows was updated" },
     { "Clique em Atualizar.", "Click Update." },
     { "Algo está desligado", "Something is turned off" },
+    { "O RDP Wrapper não está ativo", "RDP Wrapper isn't active" },
+    { "Clique em Reparar. Não precisa reiniciar o PC.", "Click Repair. No need to restart the PC." },
+    { "O RDP Wrapper não está ativo: consertando automaticamente", "RDP Wrapper isn't active: fixing it automatically" },
     { "Clique em Reparar.", "Click Repair." },
     { "Tudo pronto", "All set" },
     { "Vá em Perfis para abrir.", "Go to Profiles to open one." },
@@ -266,6 +269,11 @@ static const struct { const char* pt; const char* en; } TEXTOS[] = {
 // mensagens dos scripts (aparecem no Log). Trocadas no texto do script antes de rodar.
 // Sem apostrofo no ingles: os textos ficam entre aspas simples no PowerShell.
 static const struct { const char* pt; const char* en; } TEXTOS_PS[] = {
+    { "Configuracao convertida para o formato do Windows (CRLF).", "Config converted to the Windows format (CRLF)." },
+    { "O RDP Wrapper ainda nao esta ativo. Religando o servico de RDP...", "RDP Wrapper is not active yet. Restarting the RDP service..." },
+    { "RDP Wrapper ativo (conferido na memoria do servico de RDP).", "RDP Wrapper is active (checked in the RDP service memory)." },
+    { "ERRO: o RDP Wrapper continua sem efeito. Reinicie o PC e clique em Reparar de novo.", "ERROR: RDP Wrapper still has no effect. Restart the PC and click Repair again." },
+    { "== Conferindo se o RDP Wrapper esta ativo", "== Checking that RDP Wrapper is active" },
     { "Configuracao com suporte a $v encontrada em:", "Config with support for $v found at:" },
     { "Ainda sem suporte a $v em:", "No support for $v yet at:" },
     { "Falha ao baixar $u", "Failed to download $u" },

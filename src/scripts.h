@@ -47,13 +47,72 @@ function Find-Ini($v) {
   }
   if ($got) { return @{ Status = '0' } } else { return @{ Status = 'x' } }
 }
+# o RDP Wrapper so le o arquivo com quebra de linha do Windows (CRLF); algumas listas usam so LF e ai
+# ele carrega, nao acha nenhuma secao e nao aplica patch nenhum, sem avisar
+function Save-Ini($text, $file) { [IO.File]::WriteAllText($file, ($text -replace "`r?`n", "`r`n"), (New-Object Text.UTF8Encoding $false)) }
+function Repair-IniEol {
+  $f = "$inst\rdpwrap.ini"
+  if (-not (Test-Path $f)) { return $false }
+  $t = [IO.File]::ReadAllText($f)
+  if (-not ($t -match "(?<!`r)`n")) { return $false }
+  Save-Ini $t $f; Say 'Configuracao convertida para o formato do Windows (CRLF).'; return $true
+}
+# confere na memoria do servico de RDP se os patches da configuracao estao aplicados.
+# '1' = sim, '0' = nao, '' = nao deu para saber (servico parado, versao sem secao)
+function Test-Patch([int]$wait = 0) {
+  try {
+    $t = [IO.File]::ReadAllText("$inst\rdpwrap.ini"); $v = TsVer
+    $sec = [regex]::Match($t, '(?ms)^[ \t]*\[' + [regex]::Escape($v) + '\][ \t]*\r?$(.*?)(?=^[ \t]*\[|\z)').Groups[1].Value
+    $pc = [regex]::Match($t, '(?ms)^[ \t]*\[PatchCodes\][ \t]*\r?$(.*?)(?=^[ \t]*\[|\z)').Groups[1].Value
+    if (-not $sec -or -not $pc) { return '' }
+    function Val($txt, $k) { $m = [regex]::Match($txt, '(?m)^[ \t]*' + [regex]::Escape($k) + '[ \t]*=[ \t]*([0-9A-Za-z_]+)'); if ($m.Success) { $m.Groups[1].Value } }
+    $a = if ([Environment]::Is64BitOperatingSystem) { 'x64' } else { 'x86' }
+    $mod = $null
+    for ($i = 0; $i -le $wait; $i++) {
+      $id = (Get-CimInstance Win32_Service -Filter "Name='TermService'").ProcessId
+      if ($id) { $mod = (Get-Process -Id $id).Modules | Where-Object ModuleName -eq 'termsrv.dll' }
+      if ($mod) { break }
+      if ($i -lt $wait) { Start-Sleep 1 }
+    }
+    if (-not $mod) { return '' }
+    if ($wait) { Start-Sleep 1 }
+    if (-not ('EasyRdpMem' -as [type])) {
+      Add-Type 'using System;using System.Runtime.InteropServices;public static class EasyRdpMem{[DllImport("kernel32.dll")]public static extern IntPtr OpenProcess(int a,bool i,int p);[DllImport("kernel32.dll")]public static extern bool ReadProcessMemory(IntPtr h,IntPtr a,byte[] b,int n,out int r);[DllImport("kernel32.dll")]public static extern bool CloseHandle(IntPtr h);}'
+    }
+    $h = [EasyRdpMem]::OpenProcess(0x410, $false, $id)
+    if ($h -eq [IntPtr]::Zero) { return '' }
+    $ok = 0; $bad = 0
+    try {
+      foreach ($n in 'LocalOnly', 'SingleUser', 'DefPolicy') {
+        if ((Val $sec "$($n)Patch.$a") -ne '1') { continue }
+        $hex = Val $pc (Val $sec "$($n)Code.$a"); $off = Val $sec "$($n)Offset.$a"
+        if (-not $hex -or -not $off) { continue }
+        $want = [byte[]]@(for ($k = 0; $k -lt $hex.Length; $k += 2) { [Convert]::ToByte($hex.Substring($k, 2), 16) })
+        $got = New-Object byte[] $want.Length; $r = 0
+        [void][EasyRdpMem]::ReadProcessMemory($h, [IntPtr]($mod.BaseAddress.ToInt64() + [Convert]::ToInt64($off, 16)), $got, $got.Length, [ref]$r)
+        if ([BitConverter]::ToString($got) -eq [BitConverter]::ToString($want)) { $ok++ } else { $bad++ }
+      }
+    } finally { [void][EasyRdpMem]::CloseHandle($h) }
+    if ($bad) { return '0' }; if ($ok) { return '1' }; return ''
+  } catch { return '' }
+}
+# depois de mexer no servico: confere se o patch pegou e, se nao, religa de novo
+function Confirm-Patch {
+  $p = Test-Patch 15
+  for ($i = 0; $i -lt 2 -and $p -eq '0'; $i++) {
+    Say 'O RDP Wrapper ainda nao esta ativo. Religando o servico de RDP...'
+    Stop-TS; Start-TS; $p = Test-Patch 15
+  }
+  if ($p -eq '1') { Say 'RDP Wrapper ativo (conferido na memoria do servico de RDP).' }
+  elseif ($p -eq '0') { Say 'ERRO: o RDP Wrapper continua sem efeito. Reinicie o PC e clique em Reparar de novo.' }
+}
 function Get-BestIni($dir) {
   $v = TsVer
   Say "Procurando a configuracao para a versao do RDP $v"
   $r = Find-Ini $v
   if ($r.Status -eq '1') {
     $f = Join-Path $dir 'rdpwrap.ini'
-    [IO.File]::WriteAllText($f, $r.Text, (New-Object Text.UTF8Encoding $false))
+    Save-Ini $r.Text $f
     Say "Configuracao com suporte a $v encontrada em: $($r.Url)"; return $f
   }
   if ($r.Status -eq 'x') { Say 'ERRO: nao consegui baixar nenhuma lista de configuracao. Confira a internet (ou antivirus/proxy bloqueando o GitHub) e tente de novo.' }
@@ -101,6 +160,7 @@ Say "inisupport=$([int]$local)"
 # a configuracao instalada nao conhece essa versao (ou ainda nao instalou): confere se ja existe no GitHub
 if (-not $local -and $t) { Say "online=$((Find-Ini $t).Status)" }
 Say "service=$((Get-Service TermService).Status)"
+if ($local) { Say "patch=$(Test-Patch)" }
 $port = RdpPort; Say "port=$port"
 Say "listen=$([int]([bool](Get-NetTCPConnection -LocalPort $port -State Listen)))"
 $ts = Get-ItemProperty 'HKLM:\System\CurrentControlSet\Control\Terminal Server'
@@ -136,16 +196,19 @@ try {
 
   Say '== Configuracao para a sua versao do Windows'
   $v = TsVer; Say "termsrv.dll: $v"
-  if (IniSupports "$inst\rdpwrap.ini" $v) { Say 'Sua versao ja e suportada.' }
+  $mexeu = $false
+  if (IniSupports "$inst\rdpwrap.ini" $v) { Say 'Sua versao ja e suportada.'; $mexeu = Repair-IniEol }
   else {
     $f = Get-BestIni $tmp
-    if ($f) { Stop-TS; Copy-Item $f "$inst\rdpwrap.ini" -Force; Start-TS; Say 'Configuracao atualizada.' }
+    if ($f) { Copy-Item $f "$inst\rdpwrap.ini" -Force; $mexeu = $true; Say 'Configuracao atualizada.' }
   }
 
   Say '== Ligando a Area de Trabalho Remota (com login seguro NLA)'
   Set-ItemProperty 'HKLM:\System\CurrentControlSet\Control\Terminal Server' fDenyTSConnections 0
   Set-ItemProperty 'HKLM:\System\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp' UserAuthentication 1
-  if ((Get-Service TermService).Status -ne 'Running') { Start-TS }
+  if ($mexeu) { Stop-TS; Start-TS } elseif ((Get-Service TermService).Status -ne 'Running') { Start-TS }
+  Say '== Conferindo se o RDP Wrapper esta ativo'
+  Confirm-Patch
 
   Say '== Firewall'
   Lock-Fw
@@ -164,10 +227,14 @@ New-Item -ItemType Directory $tmp | Out-Null
 try {
   if (-not (Test-Path "$inst\rdpwrap.ini")) { Say 'RDP Wrapper nao esta instalado. Use "Instalar / Reparar".'; return }
   $v = TsVer; Say "Sua versao (termsrv.dll): $v"
-  if (IniSupports "$inst\rdpwrap.ini" $v) { Say 'Ja esta atualizado - nada para fazer.'; return }
+  if (IniSupports "$inst\rdpwrap.ini" $v) {
+    if (Repair-IniEol) { Stop-TS; Start-TS; Confirm-Patch; Say '== ATUALIZADO'; return }
+    if ((Test-Patch) -eq '0') { Stop-TS; Start-TS; Confirm-Patch; return }
+    Say 'Ja esta atualizado - nada para fazer.'; return
+  }
   Say 'Sua versao nao esta na configuracao atual. Procurando no GitHub...'
   $f = Get-BestIni $tmp
-  if ($f) { Stop-TS; Copy-Item $f "$inst\rdpwrap.ini" -Force; Start-TS; Say '== ATUALIZADO' }
+  if ($f) { Stop-TS; Copy-Item $f "$inst\rdpwrap.ini" -Force; Start-TS; Confirm-Patch; Say '== ATUALIZADO' }
 } catch { Say "ERRO: $($_.Exception.Message)" }
 finally { Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue }
 )PS";

@@ -1,5 +1,20 @@
 # Patch notes
 
+## 1.0.3
+
+**Fixes RDP Wrapper loading but doing nothing after a Windows update** ("The number of connections to this computer is limited").
+
+### Fixed
+
+- One of the config lists uses Linux line breaks. RDP Wrapper can't read that format, so it loaded without patching anything and Home still said "All set". The app now always saves the config in the Windows format, and fixes configs that were saved the wrong way
+- **Repair** and **Check for updates** now check in the memory of the RDP service that the patch is really active. If it isn't, they restart the RDP service and check again. No need to restart the PC
+
+### Improved
+
+- **Home** shows "RDP Wrapper isn't active" when the patch didn't take, instead of "All set"
+- With **Update automatically** on, the app fixes this by itself when it opens
+- Scripts are sent to PowerShell another way, so they no longer hit the Windows command-line size limit
+
 ## 1.0.2
 
 **Fixes the app not finding the RDP config for some Windows versions.**

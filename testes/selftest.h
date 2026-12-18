@@ -59,7 +59,13 @@ static int SelfTest()
     g_idioma = IDIOMA_EN; T(GbText(19756849561ull) == "18.4 GB" && !strcmp(TR("Perfis"), "Profiles") && !wcscmp(TRW(L"Sair"), L"Quit") && !strcmp(TR(I_PLAY "  Abrir"), I_PLAY "  Open") && TRScript("Say '== PRONTO'") == "Say '== DONE'", "ingles");
     g_idioma = IDIOMA_AUTO; fprintf(g_tf, "      automatico neste PC: %s\n", IsPt() ? "portugues" : "ingles"); g_idioma = IDIOMA_EN;
     if (FILE* f = _wfopen((AppDir() + L"\\script_en.ps1").c_str(), L"w")) { for (const char* s : { PS_COMMON, PS_INSTALL, PS_UPDATE, PS_FW_LOCK, PS_FW_OPEN, PS_UNINSTALL, PS_LIGHT, PS_CLONE_REG, PS_BOOT_ON, PS_BOOT_OFF }) fprintf(f, "& {\n%s\n}\n", TRScript(s).c_str()); fclose(f); }
-    for (const char* s : { PS_INSTALL, PS_LIGHT, PS_CLONE_REG, PS_BOOT_ON, PS_CHECK }) { size_t n = (TRScript(PS_COMMON).size() + TRScript(s).size() + 700) * 2 * 4 / 3 + 200; fprintf(g_tf, "      comando do PowerShell: %u letras\n", (unsigned)n); T(n < 32000, "cabe na linha de comando"); }
+    {   // roda de verdade (sem admin, nada que mexa no PC) um script maior que o limite da linha de comando, com acento
+        std::string body = "Say \"versao=$(TsVer)\"; Say 'ação ok'\n# " + std::string(60000, 'x') + "\n", out;
+        size_t n = TRScript(PS_COMMON).size() + TRScript(PS_INSTALL).size();
+        fprintf(g_tf, "      maior script (instalar): %u letras\n", (unsigned)n);
+        RunPSRaw("& {\n" + std::string(PS_COMMON) + "\n" + body + "\n} 2>&1 | ForEach-Object { [Console]::Out.WriteLine([string]$_) }", &out, false);
+        T(out.find("versao=10.") != std::string::npos && out.find("ação ok") != std::string::npos, "script grande pela entrada padrao (70 mil letras)");
+    }
     fprintf(g_tf, g_bad ? "\n%d FALHAS\n" : "\nTUDO OK\n", g_bad); fclose(g_tf);
     DeleteTree(R);
     return g_bad;
